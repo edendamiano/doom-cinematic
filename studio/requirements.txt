@@ -1,0 +1,4 @@
+bpy==5.2.6
+numpy>=1.26,<3
+Pillow>=11
+imageio-ffmpeg>=0.6

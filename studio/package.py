@@ -1,0 +1,46 @@
+"""Build from the transparent 3× render set in beauty/. Run from the studio directory."""
+import sys,os,zipfile,subprocess
+from pathlib import Path
+from PIL import Image
+from atlas import native
+from viewer import page,export
+from pacing import gallery
+src=Path('beauty')
+out=Path(os.getenv('DOOM_OUTPUT','release'))
+scenes={'breath-00':'Doom','greet-12':'Look','relic-18':'Diadem','bolt-18':'Lightning','bolt-25':'Absorption','legion-28':'Sentinels','aegis-23':'Aegis','shade-22':'Wraith','ascend-29':'Ascension','throne-24':'Throne','move01-01':'Stride','move10-02':'Gaze'}
+sources='sculpt.py detail.py atelier.py full.py produce.py package.py theater.html player.js viewer.py pacing.py atlas.py gesture.py landing.py sorcery.py ascendant.py relic.py relicfx.py shades.py cinema.py second_act.py courtroom.py storm.cpp expose.py score.py master.py requirements.txt STUDIO.md verify.py NOTICE.md LICENSE audit_scenes.py sanitize-scenes.cjs'.split()
+def movie_gif():
+ tracks=gallery()
+ sequence=[('breath-00',950)]
+ for k in ('relic','edict','bolt','aegis','legion','shade','throne'):
+  sequence.extend(tracks[k]);sequence.append(('breath-00',640))
+ ims=[];times=[]
+ for n,d in sequence:
+  with Image.open(src/(n+'.png')) as im:
+   small=im.resize((288,312),Image.Resampling.LANCZOS)
+   frame=Image.new('RGB',small.size,'#101c1b')
+   frame.paste(small,(0,0),small)
+   ims.append(frame.quantize(colors=240,method=Image.Quantize.FASTOCTREE,dither=Image.Dither.NONE))
+   times.append(round(d/10)*10)
+ ims[0].save(out/'Doom.gif',save_all=True,append_images=ims[1:],duration=times,disposal=1,loop=0,optimize=False)
+def studio():
+ subprocess.run(['node','sanitize-scenes.cjs',str(src),'portable'],check=True)
+ with zipfile.ZipFile(out/'Doom-Studio.zip','w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+  for file in sources:z.write(file)
+  for stem,title in scenes.items():z.write(Path('portable')/(stem+'.blend'),title+'.blend')
+ with zipfile.ZipFile(out/'Doom-Studio.zip') as z:
+  assert z.testzip() is None and len(z.namelist())==len(sources)+12
+def run():
+ out.mkdir(exist_ok=True,parents=True)
+ if '--scenes' in sys.argv:studio();return
+ expected={n for v in gallery().values() for n,_ in v}
+ for n in sorted(expected):
+  with Image.open(src/(n+'.png')) as im:
+   assert im.size==(576,624) and im.mode=='RGBA',n
+   im.verify()
+ data=native(out,quality=76)
+ if '--pet-only' in sys.argv:return
+ clip=Path(os.getenv('DOOM_WEB_MOVIE',out/'Doom.mp4'))
+ export(page(src,data['spritesheet.webp']),out/'Doom.html',clip,os.getenv('DOOM_INDEX'))
+ movie_gif();studio()
+if __name__=='__main__':run()
