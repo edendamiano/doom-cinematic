@@ -207,6 +207,12 @@ def head(g,neck=None,*,cowl=None):
    xx=(wide+pleat)*x+.026*sin(j*.51+1)*rise
    yy=y-(.345*rise**1.8+.123*h+.087*abs(x)+.172*max(0,-h))*(k**.787)+pleat
    zz=c+(b+pleat)*h+k*lip*rise-.041*k*abs(x)*rise-.135*k*max(0,-h)*abs(x)
+   if cowl is not None:
+    # The brow stays fitted to the mask. Crown and temple folds broaden
+    # into the same piece of cloth, with a single moving outer contour.
+    fullness=min(1.,max(0.,(j-1)*.3334))
+    xx*=1+fullness*(.297+.128*max(0.,-h))
+    zz+=fullness*.154*rise
    weight=max(0,min(1,(-zz-.316)/.865));weight=weight*weight*(3-2*weight)
    p=V((xx,yy,zz));p=p.lerp(anchor@p,weight)
    row.append(tuple(p))
@@ -451,12 +457,13 @@ def elbow(A,B,l,m,guide):
  a=V(A);v=V(B)-a;d=v.length;v.normalize();u=V(guide);u=(u-u.dot(v)*v).normalized()
  h=min((l*l-m*m+d*d)/(2*d),l)
  return a+v*h+u*sqrt(max(0,l*l-h*h))
-def leg(g,s,pose):
+def leg(g,s,pose,*,sole_width=1.):
  global section
  hip=(s*.43,0,3.58)
  xf,y,z,a=pose
  base=V((s*xf,y,z))
  shoe=g@M.Translation(base)@Z(s*9)@X(a)
+ if sole_width!=1.:shoe=shoe@M.Scale(sole_width,4,V((1,0,0)))
  ankle=base+X(a).to_3x3()@V((0,0,.372))
  knee=elbow(hip,ankle,1.585,1.672,(s*.18,-1,0))
  section='Leg '+str(s)

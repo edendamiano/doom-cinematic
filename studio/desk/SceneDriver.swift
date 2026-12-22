@@ -328,41 +328,33 @@ struct SpellTimeline {
 /// pet while the client updates its input region. Match the actual receiver,
 /// not just a process, screen coordinate, or the frontmost *visual* layer.
 struct NativeHitGate {
-    private var acceptedSince: TimeInterval?
-    private var wasNear = false
-    private var outsideSince: TimeInterval?
     private(set) var canInteract = false
+    private var leftAt: TimeInterval?
+    private var reserved = false
 
     mutating func reset() { self = Self() }
 
-    // Reserve the approach to the pet. Once its own window has the mouse,
-    // leave the existing hover animation time to finish, then continue work.
+    static func approach(_ frame: CGRect) -> CGRect {
+        let margin = min(18, max(8, frame.width * 0.08))
+        return frame.insetBy(dx: -margin, dy: -margin)
+    }
+
+    // A successful hit grants the native window exclusive use of the area.
+    // Never put a panel back over a stationary pointer or held drag.
     mutating func permitsCasting(frame: CGRect, point: CGPoint, window: Int,
                                  receiver: () -> Int, now: TimeInterval) -> Bool {
-        let inside = frame.contains(point)
-        canInteract = inside && window > 0 && receiver() == window
-        if canInteract {
-            if acceptedSince == nil { acceptedSince = now }
-        } else {
-            acceptedSince = nil
+        canInteract = frame.contains(point) && window > 0 && receiver() == window
+        if Self.approach(frame).contains(point) {
+            reserved = true
+            leftAt = nil
+            return false
         }
-        let margin = min(12, max(5, frame.width * 0.055))
-        if frame.insetBy(dx: -margin, dy: -margin).contains(point) {
-            outsideSince = nil
-            wasNear = true
-            if inside { return canInteract && now - (acceptedSince ?? now) >= 0.14 }
-            // Don't suspend an entire task for a cursor parked beside the pet.
-            if approachSince == nil { approachSince = now }
-            return now - (approachSince ?? now) >= 0.18
-        }
-        approachSince = nil
-        guard wasNear else { return true }
-        if outsideSince == nil { outsideSince = now }
-        guard now - (outsideSince ?? now) >= 0.12 else { return false }
-        wasNear = false
+        guard reserved else { return true }
+        if leftAt == nil { leftAt = now }
+        guard now - (leftAt ?? now) >= 0.12 else { return false }
+        reserved = false
         return true
     }
-    private var approachSince: TimeInterval?
 }
 
 // Option is sampled only over the visible pet, never as a keyboard event.
@@ -397,6 +389,7 @@ struct CaptureDwell {
     private var clock: Timer?
     private var signal: Timer?
     private var panel: NSPanel?
+    private var approachMonitor: Any?
     private var target: PetTarget?
     private var input=HoverGate()
     private let response=MagicRipple()
@@ -507,6 +500,10 @@ struct CaptureDwell {
         response.hide()
     }
     private func clearWork() {
+        if let approachMonitor {
+            NSEvent.removeMonitor(approachMonitor)
+            self.approachMonitor = nil
+        }
         if lastIndex >= 0 {
             panel?.orderOut(nil)
             panel?.contentView?.layer?.contents=nil
@@ -555,7 +552,7 @@ struct CaptureDwell {
         nextInput=t+(phase.active ? 0.0:0.11)
         // Reacquire a moved or rebuilt host immediately on approach. A
         // stale window id must never count as a valid hit on another view.
-        let approaching = target?.appKitFrame.insetBy(dx: -12, dy: -12).contains(mouse) == true
+        let approaching = target.map { NativeHitGate.approach($0.appKitFrame).contains(mouse) } == true
         if t>=probeTime || approaching {
             let current=find()
             if current != target {
@@ -652,6 +649,17 @@ struct CaptureDwell {
         CATransaction.commit()
         if lastIndex<0 {
             panel.ignoresMouseEvents = true
+            // Release the native target on entry, even between two slow
+            // poses. This passive monitor exists only while casting.
+            approachMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let current = self.target,
+                          NativeHitGate.approach(current.appKitFrame).contains(NSEvent.mouseLocation)
+                    else { return }
+                    self.clearWork()
+                    self.probeTime = 0
+                }
+            }
             panel.orderFrontRegardless()
         }
         lastIndex=sample.key

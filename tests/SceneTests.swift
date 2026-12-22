@@ -130,7 +130,7 @@ import SQLite3
     for i in 0...400 {
         let now = 112.7 + 0.1 * Double(i)
         work.pointer(inside: true, pressed: false, at: now)
-        // A stationary cursor allows casting to continue on the original clock.
+        // The timeline advances while NativeHitGate keeps the panel hidden.
         precondition(abs((work.elapsed(at: now) ?? -1) - (now - 102.6)) < 0.000001)
     }
 
@@ -164,19 +164,23 @@ import SQLite3
         }
         precondition(allow(frame.minX-30,0,1))
         precondition(!allow(frame.minX-3,0,2))
-        precondition(allow(frame.minX-3,0,2.3) && !hits.canInteract)
+        precondition(!allow(frame.minX-3,0,2.3) && !hits.canInteract)
         // A covering document, or a different window of the same app.
         for i in 1...60 {
             precondition(!allow(point.x,11,3+Double(i)*0.1) && !hits.canInteract)
         }
         precondition(!allow(point.x,12,10) && hits.canInteract)
-        precondition(allow(point.x,12,10.2) && hits.canInteract)
-        precondition(!allow(point.x,0,11) && !hits.canInteract)
-        precondition(!allow(point.x,12,11.05) && hits.canInteract)
+        // A stationary pointer must still reach the pet after its native
+        // hover timer has expired, even if the receiver briefly changes.
+        for i in 1...100 {
+            precondition(!allow(point.x,12,10+Double(i)*0.5) && hits.canInteract)
+        }
+        precondition(!allow(point.x,0,61) && !hits.canInteract)
+        precondition(!allow(point.x,12,61.05) && hits.canInteract)
         hits.reset()
-        precondition(!allow(point.x,12,20) && hits.canInteract)
-        precondition(!allow(frame.maxX+20,0,21))
-        precondition(allow(frame.maxX+20,0,21.15) && !hits.canInteract)
+        precondition(!allow(point.x,12,70) && hits.canInteract)
+        precondition(!allow(frame.maxX+20,0,71))
+        precondition(allow(frame.maxX+20,0,71.15) && !hits.canInteract)
     }
     var hold=CaptureDwell()
     precondition(!hold.sample(true,now:1))

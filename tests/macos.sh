@@ -23,3 +23,7 @@ echo "PASS · both native executables typechecked"
 if [[ "${1:-}" == "--integration" ]]; then
     SWIFT_MODULE_CACHE="${SWIFT_MODULE_CACHE:-$root/modules}" bash "$dir/session-integration.sh" "${2:-5}"
 fi
+if [[ "${1:-}" == "--live" ]]; then
+    swiftc "${flags[@]}" "$src/PetTarget.swift" "$dir/LiveSelection.swift" -o "$root/live"
+    "$root/live"
+fi

@@ -103,7 +103,7 @@ def seated(u):
 def create(name,u,*,sleeves=None):
  if sleeves:
   from pacing import CASTS
-  if name not in CASTS:raise ValueError("Only the seven casts have detachable sleeves")
+  if name not in CASTS:raise ValueError("Only the seven casts have working tracks")
  gift=name[4:] if name.startswith('gift') else None
  strength=u
  if gift:name,u='greet',1.
@@ -168,8 +168,7 @@ def create(name,u,*,sleeves=None):
  g=T(0,0,rise)@Z(yaw);lower=g@T(0,0,duck)
  chest=lower@T(0,0,3.82)@Z(twist)@X(lean)@T(0,0,-3.82+.031*beat)
  if sleeves:
-  # Align the working skeleton to the native belt. The upper costume
-  # moves as one, leaving the original skirt, hem and boots in view.
+  # The working rig poses the entire figure and a continuous cape.
   chest=sleeves.torso(s,t,power,beat)
   s.torso(chest,t)
  else:

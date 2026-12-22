@@ -98,14 +98,24 @@ class NativePetTests(unittest.TestCase):
                for i in range(10,31)]
     self.assertGreater(sum(distances)/len(distances),.45,(key,hand))
  def test_working_costume(self):
-  # Cover the face, hood and arms in every possible underlying gaze.
-  # Reject a static mask or motionless hands under moving effects.
+  # A missing piece anywhere on the body lets the independently animated
+  # native figure show through. Include the actual WebP idle updates.
   from studio.desk import spells
+  from studio import pacing
   import struct
   try:
    from PIL import Image
    import numpy as np
   except ImportError:self.skipTest('Pillow and NumPy enable pose inspection')
+  idle={}
+  with Image.open(io.BytesIO(self.files[verify.FILES[1]])) as atlas:
+   for index,(pose,_,row) in enumerate(pacing.programme()):
+    if index and (row!=0 or pose in idle):continue
+    atlas.seek(index)
+    tile=atlas.crop((0,0,192,208)).getchannel('A')
+    idle[pose if index else 'initial']=np.asarray(tile.resize((384,416),Image.Resampling.LANCZOS))
+  self.assertTrue({'breath-%02d'%i for i in range(16)}.issubset(idle))
+  footprint=np.maximum.reduce(list(idle.values()))>=16
   data=(self.file.parents[1]/'studio'/'desk'/'Spells.bin').read_bytes()
   self.assertEqual(struct.unpack_from('<8sII',data),(b'DOOMRIG4',14,40))
   offset=16
@@ -128,11 +138,9 @@ class NativePetTests(unittest.TestCase):
    for top,bottom,width in hood:
     self.assertEqual(alpha[top:bottom,192-width:192+width].min(),255,(name,top))
    visor.setdefault(name.split('-')[0],[]).append(rgba[53:99,171:213,:3].mean(axis=-1))
-   # The old short mantle exposed a second hem below the knees. Check
-   # the decoded flanks down to the ankle while keeping the boots clear.
-   for left,right in ((86,135),(248,310)):
-    self.assertEqual(alpha[245:380,left:right].min(),255,(name,left))
-   self.assertLess(alpha[325:388,135:248].max(),200,name)
+   self.assertEqual(alpha[footprint].min(),255,(name,'native silhouette'))
+   # One cloth panel continues behind the boots, including the centre.
+   self.assertEqual(alpha[245:380,86:310].min(),255,(name,'full hem'))
    for x,y,r,b in ((98,155,134,245),(238,145,300,222)):
     self.assertEqual(alpha[y:b,x:r].min(),255,name)
    # Compare brushed metal on each side separately, excluding the bright

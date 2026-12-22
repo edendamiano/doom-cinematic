@@ -26,19 +26,15 @@ def mac_gif(rig):
   frames.append((duration,data[offset:offset+n]))
   offset+=n
  if offset!=len(data):raise ValueError('Trailing pose data')
- bases=[]
- for i in range(16):
-  with Image.open(src/f'breath-{i:02}.png') as im:
-   bases.append(im.convert('RGBA').resize((384,416),Image.Resampling.LANCZOS))
- total=sum(ms for ms,_ in frames)
  elapsed=0
  images=[];times=[]
- # Sample a single palette for the full loop so the native armour stays stable.
+ # Each clip now contains the whole figure. A second idle figure underneath
+ # would conceal holes in the costume and invalidate the preview.
  swatches=Image.new('RGB',(20*108,28*117))
  for segment in seq:
   for ms,pose in frames[segment*40:segment*40+40]:
    with Image.open(io.BytesIO(pose)) as im:
-    frame=Image.alpha_composite(bases[int(elapsed*6*16/total)%16],im.convert('RGBA'))
+    frame=im.convert('RGBA')
    tile=Image.new('RGB',frame.size,(12,20,23))
    tile.paste(frame,(0,0),frame)
    tile=tile.resize((288,312),Image.Resampling.LANCZOS)
