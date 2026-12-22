@@ -31,6 +31,8 @@ extension PetCue {
 /// Short decorations over the official pet. The panel passes all input through.
 @MainActor
 final class MagicRipple {
+    private static let spriteSize = CGSize(width: 200, height: 217)
+
     private final class Overlay: NSPanel {
         override var canBecomeKey: Bool { false }
         override var canBecomeMain: Bool { false }
@@ -41,14 +43,18 @@ final class MagicRipple {
     let glint = CGColor(red: 0.99, green: 0.98, blue: 0.87, alpha: 1)
 
     func show(_ effect: PetCue, at frame: CGRect, pointer: CGPoint? = nil, completion: Bool = false) {
-        guard let (overlay, art, local, scale) = canvas(over: frame, fringe: 14) else { return }
+        if let pointer, !pointer.x.isFinite || !pointer.y.isFinite || !frame.contains(pointer) { return }
+        // The cursor burst can start at the top edge. The timer's outer
+        // runes and their glow also extend beyond the standard cue's bounds.
+        let fringe: CGFloat = pointer != nil ? 32 : effect == .timer ? 22 : 14
+        guard let (overlay, art, local, scale) = canvas(over: frame, fringe: fringe) else { return }
 
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let duration = reduce ? min(effect.duration, 0.32) : completion ? 3.1 : pointer != nil ? 0.96 : effect.duration
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if let pointer {
-            let palm=CGPoint(x:local.minX+142*scale,y:local.maxY-91*scale)
+            let palm = spritePoint(local, x: 142, fromTop: 91)
             let tip=CGPoint(x:pointer.x-frame.minX+local.minX,y:pointer.y-frame.minY+local.minY+9*scale)
             let tint=effect.color
             if !reduce {
@@ -109,7 +115,7 @@ final class MagicRipple {
     /// Give this cue its own instance so release can dismiss it independently.
     func showShield(at frame: CGRect, pointer: CGPoint) {
         guard pointer.x.isFinite, pointer.y.isFinite, frame.contains(pointer),
-              let (overlay, art, local, scale) = canvas(over: frame, fringe: 34) else { return }
+              let (overlay, art, local, scale) = canvas(over: frame, fringe: 44) else { return }
         let contact = CGPoint(x: pointer.x - frame.minX + local.minX,
                               y: pointer.y - frame.minY + local.minY)
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -131,18 +137,42 @@ final class MagicRipple {
               }),
               overlapArea(frame, screen.frame) > 0 else { return nil }
 
-        let scale = min(frame.width / 200, frame.height / 217)
-        let region = frame.insetBy(dx: -fringe * scale, dy: -fringe * scale).intersection(screen.frame)
-        let local = frame.offsetBy(dx: -region.minX, dy: -region.minY)
+        guard let (region, scale) = Self.viewport(over: frame, screen: screen.frame,
+                                                   backingScale: screen.backingScaleFactor, fringe: fringe) else { return nil }
         let overlay = panel ?? makePanel()
         overlay.setFrame(region, display: false)
-        let view = NSView(frame: CGRect(origin: .zero, size: region.size))
+        // Read the frame AppKit applied, since it can round an overlay for
+        // display backing pixels. Keep the sprite and touch anchored on screen.
+        let actual = overlay.frame
+        let local = frame.offsetBy(dx: -actual.minX, dy: -actual.minY)
+        let view = NSView(frame: CGRect(origin: .zero, size: actual.size))
         view.wantsLayer = true
         view.layer?.contentsScale = screen.backingScaleFactor
         view.layer?.masksToBounds = true
         overlay.contentView = view
         guard let art = view.layer else { return nil }
         return (overlay, art, local, scale)
+    }
+
+    static func viewport(over frame: CGRect, screen: CGRect, backingScale: CGFloat,
+                         fringe: CGFloat) -> (region: CGRect, scale: CGFloat)? {
+        let scale = min(frame.width / spriteSize.width, frame.height / spriteSize.height)
+        guard scale.isFinite, scale > 0, backingScale.isFinite, backingScale > 0 else { return nil }
+        let effect = frame.insetBy(dx: -fringe * scale, dy: -fringe * scale)
+        let left = floor(effect.minX * backingScale) / backingScale
+        let bottom = floor(effect.minY * backingScale) / backingScale
+        let right = ceil(effect.maxX * backingScale) / backingScale
+        let top = ceil(effect.maxY * backingScale) / backingScale
+        let region = CGRect(x: left, y: bottom, width: right - left, height: top - bottom).intersection(screen)
+        guard !region.isEmpty else { return nil }
+        return (region, scale)
+    }
+
+    /// Anchor artwork to the actual image edges, even when AppKit rounds
+    /// the scaled width and height to different multiples of a pixel.
+    func spritePoint(_ rect: CGRect, x: CGFloat, fromTop y: CGFloat) -> CGPoint {
+        CGPoint(x: rect.minX + rect.width * x / Self.spriteSize.width,
+                y: rect.maxY - rect.height * y / Self.spriteSize.height)
     }
 
     private func present(_ overlay: Overlay, duration: TimeInterval) {

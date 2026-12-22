@@ -57,7 +57,10 @@ struct SpellStrip {
     let frames: [(Double,Data)]
     let length: Double
     init?(_ data: Data) {
-        var pos=0, timeline=[(Double,Data)](), time=0.0
+        // Reject legacy strips that included a second animated torso.
+        let signature = Data("DOOMFX02".utf8)
+        guard data.starts(with: signature) else { return nil }
+        var pos=signature.count, timeline=[(Double,Data)](), time=0.0
         while pos<data.count {
             guard pos+8<=data.count, timeline.count<300 else { return nil }
             func word(_ offset:Int) -> Int {
@@ -81,7 +84,7 @@ struct SpellStrip {
     }
 }
 
-// The native pet keeps its head, cloak, legs and hit testing. This layer adds moving gauntlets and spells.
+// The native client is the only renderer of the figure. The strip is spell geometry only.
 // Option is sampled only over the visible pet, never as a keyboard event.
 struct CaptureDwell {
     private var since: Double?
@@ -103,6 +106,8 @@ struct CaptureDwell {
 
 @MainActor final class SceneDriver {
     var requestCapture: ((PetTarget)->Void)?
+    var sizeChanged: (() -> Void)?
+    var dismissTouches: (() -> Void)?
     private var dwell=CaptureDwell()
     private final class PassThrough: NSPanel {
         override var canBecomeKey: Bool { false }
@@ -132,6 +137,17 @@ struct CaptureDwell {
     func start(_ blocked:@escaping ()->Bool) {
         busy=blocked
         let center=NSWorkspace.shared.notificationCenter
+        tokens.append(center.addObserver(forName:NSWorkspace.activeSpaceDidChangeNotification,
+                                         object:nil,queue:.main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.clear()
+                self?.dismissTouches?()
+                self?.dwell = CaptureDwell()
+                self?.input = HoverGate()
+                self?.target = nil
+                self?.probeTime = 0
+            }
+        })
         for name in [NSWorkspace.willSleepNotification,NSWorkspace.screensDidSleepNotification,NSWorkspace.sessionDidResignActiveNotification,
                      NSWorkspace.didWakeNotification,NSWorkspace.screensDidWakeNotification,NSWorkspace.sessionDidBecomeActiveNotification] {
             let sleep=[NSWorkspace.willSleepNotification,NSWorkspace.screensDidSleepNotification,NSWorkspace.sessionDidResignActiveNotification].contains(name)
@@ -210,6 +226,17 @@ struct CaptureDwell {
     private func tick(){
         let t=now
         guard !suspended, t>=nextInput else {return}
+        // A slider change also invalidates a pending click or Option hold.
+        // Drop the old panel before any new frame is drawn, including while muted.
+        if let prior = target, !prior.matchesCurrentSize {
+            clear()
+            sizeChanged?()
+            target = nil
+            dwell = CaptureDwell()
+            input = HoverGate()
+            probeTime = 0
+            mutedUntil = 0
+        }
         guard t>=mutedUntil, busy?()==false else {
             dwell.interrupt(released: !(target?.appKitFrame.contains(NSEvent.mouseLocation) == true && NSEvent.modifierFlags.contains(.option)))
             return
@@ -217,7 +244,10 @@ struct CaptureDwell {
         nextInput=t+(phase.active ? 0.0:0.11)
         if t>=probeTime {
             let current=find()
-            if current != target {dwell=CaptureDwell();clear();target=current;input=HoverGate()}
+            if current != target {
+                if target != nil { dismissTouches?() }
+                dwell=CaptureDwell();clear();target=current;input=HoverGate()
+            }
             probeTime=t+(current==nil ? 1.25 : (phase.active ? 0.19:0.56))
         }
         guard let target else{return}
@@ -266,7 +296,7 @@ struct CaptureDwell {
         }
         guard let panel, let layer=panel.contentView?.layer,
               let source=CGImageSourceCreateWithData(strip.frames[index].1 as CFData,nil),
-              let image=CGImageSourceCreateImageAtIndex(source,0,nil) else{return}
+              let image=CGImageSourceCreateImageAtIndex(source,0,nil) else{clear();return}
         CATransaction.begin();CATransaction.setDisableActions(true)
         if lastIndex<0 {panel.setFrame(frame,display:false)}
         layer.contents=image

@@ -39,6 +39,8 @@ import SQLite3
               CGImageSourceCreateImageAtIndex(image,0,nil)?.width==384 else{fatalError("Invalid frame")}
     }
     precondition(SpellStrip(Data(data.prefix(data.count-1)))==nil)
+    precondition(SpellStrip(Data(data.dropFirst(8))) == nil, "Rejected old torso overlay")
+    precondition(SpellStrip(Data("DOOMFX01".utf8) + data.dropFirst(8)) == nil)
     let url=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let path=url.path
     precondition(WorkPhase.read(path,now:100000) == .quiet)

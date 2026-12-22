@@ -36,6 +36,8 @@ import AppKit
             })
         }
         #if !DOOM_SESSION_FIXTURE
+        scenes.sizeChanged = { [weak self] in self?.gestures.sizeChanged() }
+        scenes.dismissTouches = { [weak self] in self?.gestures.cancel() }
         scenes.requestCapture = { [weak self] target in
             guard let self, self.sameClient(target.process), !self.gestures.inProgress else{return}
             self.hideEffect()

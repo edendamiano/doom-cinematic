@@ -12,6 +12,8 @@ for name in ClickSequence PetTarget SessionGate; do
 done
 swiftc "${flags[@]}" "$src"/{ClickSequence,PetTarget,MagicRipple,RuneArt,PetGestures}.swift "$dir/PetGesturesTests.swift" -o "$root/gestures"
 "$root/gestures"
+swiftc "${flags[@]}" "$src"/{PetTarget,MagicRipple,RuneArt}.swift "$dir/ViewportTests.swift" -o "$root/viewports"
+"$root/viewports"
 swiftc "${flags[@]}" -typecheck "$src"/{ClientFollower,SessionGate,WorkspacePresence}.swift
 swiftc "${flags[@]}" -typecheck -framework ServiceManagement "$src"/{main,SceneDriver,ClickSequence,PetTarget,MagicRipple,RuneArt,PetGestures,WorkspacePresence,FollowService}.swift
 swiftc "${flags[@]}" "$src"/{PetTarget,MagicRipple,RuneArt,WorkspacePresence,SceneDriver}.swift "$dir/SceneTests.swift" -o "$root/scenes"

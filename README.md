@@ -60,7 +60,7 @@
 ## 安装
 
 1. 解压 [Doom.zip](https://github.com/edendamiano/doom-cinematic/raw/refs/heads/main/release/Doom.zip)，把 `doom-cinematic` 文件夹放进 `~/.codex/pets/`。
-2. 打开 Codex 的 **设置 → Mini & Pets**，刷新并选中 **Doom · Cinematic**。
+2. 在客户端的 **设置 → Mini & Pets** 里选中 **Doom · Cinematic**，用 **Pet size** 调整大小。
 3. 想用绿盾、计时器和截屏，按 [Mac 安装说明](studio/desk/README.md#安装) 启用快捷操作。它会跟随客户端启动和退出。
 
 ## 下一招

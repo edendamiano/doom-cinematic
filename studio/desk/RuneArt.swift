@@ -26,7 +26,7 @@ extension MagicRipple {
                _ duration: TimeInterval, _ reduce: Bool) {
         // Two threads rise from the cloak clasps. The jewel appears only
         // when they meet above the hood. Leave the eyes and mask uncovered.
-        let cap = CGPoint(x: rect.midX, y: rect.maxY-12*s)
+        let cap = spritePoint(rect, x: 100, fromTop: 12)
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { offset(cap, x*s, y*s) }
         let emerald = PetCue.palm.color
         if reduce {
@@ -91,7 +91,7 @@ extension MagicRipple {
 
     func lightning(_ art: CALayer, _ rect: CGRect, _ s: CGFloat, _ color: CGColor,
                    _ duration: TimeInterval, _ reduce: Bool) {
-        let hand = CGPoint(x: rect.minX + 62*s, y: rect.maxY - 117*s)
+        let hand = spritePoint(rect, x: 62, fromTop: 117)
         if reduce {
             sparkle(art, at: hand, along: nil, size: 4*s, color: color, duration: duration)
             return
@@ -169,7 +169,7 @@ extension MagicRipple {
 
     func seal(_ art: CALayer, _ rect: CGRect, _ s: CGFloat, _ color: CGColor,
               _ duration: TimeInterval, _ reduce: Bool, landing: Bool) {
-        let ground = CGPoint(x: rect.midX, y: rect.minY+14*s)
+        let ground = spritePoint(rect, x: 100, fromTop: 203)
         let gold = PetCue.crown.color
         if reduce {
             for sign: CGFloat in [-1,1] {
@@ -255,7 +255,7 @@ extension MagicRipple {
     /// back to the gauntlet at the end of the same, non-repeating timeline.
     func eclipse(_ art: CALayer, _ rect: CGRect, _ s: CGFloat, _ color: CGColor,
                  _ duration: TimeInterval, _ reduce: Bool) {
-        let palm = CGPoint(x: rect.minX+142*s, y: rect.maxY-98*s)
+        let palm = spritePoint(rect, x: 142, fromTop: 98)
         let zenith = offset(palm, 11*s, 33*s)
         let jade = PetCue.palm.color
         if reduce {

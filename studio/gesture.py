@@ -100,7 +100,10 @@ def seated(u):
   lamp('Control',p,14*glow,A,.52)
  sorcery.audience(t,ramp(.2,.86,weight),p)
  omen(2,t)
-def create(name,u):
+def create(name,u,*,effects_only=False):
+ if effects_only:
+  from pacing import CASTS
+  if name not in CASTS:raise ValueError("Only the seven work effects have a standalone pass")
  gift=name[4:] if name.startswith('gift') else None
  strength=u
  if gift:name,u='greet',1.
@@ -164,13 +167,14 @@ def create(name,u):
   wind+=.911*shift;flare+=.674*shift;rise=.261*shift;drift+=.15*beat
  g=T(0,0,rise)@Z(yaw);lower=g@T(0,0,duck)
  chest=lower@T(0,0,3.82)@Z(twist)@X(lean)@T(0,0,-3.82+.031*beat)
- feet={}
- for j in [-1,1]:feet[j]=(.69-.248*shift,-.032*j+.86*shift,.01+(.917+.123*j)*shift,20*shift)
- s.cloakmesh(lower,t,wind,drift,flare,lean);s.skirt(lower,t,0,feet,duck)
- for j in [-1,1]:
-  x,y,z,w=feet[j];s.leg(lower,j,(x,y,z-duck,w))
- s.torso(chest,t)
- neck=chest@T(0,-.113,6.784);s.head(neck@Z(face)@X(chin)@Y(roll),neck)
+ if not effects_only:
+  feet={}
+  for j in [-1,1]:feet[j]=(.69-.248*shift,-.032*j+.86*shift,.01+(.917+.123*j)*shift,20*shift)
+  s.cloakmesh(lower,t,wind,drift,flare,lean);s.skirt(lower,t,0,feet,duck)
+  for j in [-1,1]:
+   x,y,z,w=feet[j];s.leg(lower,j,(x,y,z-duck,w))
+  s.torso(chest,t)
+  neck=chest@T(0,-.113,6.784);s.head(neck@Z(face)@X(chin)@Y(roll),neck)
  hands={}
  for j in [-1,1]:
   base,h0,grip=palm(j);target=base.copy();h=h0;style=grip;k=v
@@ -196,7 +200,7 @@ def create(name,u):
   if ritual:target,h,style=ritual.pose(j,u,v,power,t)
   w=base.lerp(target,k);w.z+=.055*beat
   H=qmix(h0,h,k)
-  s.arm(chest,j,w,H,style if k>.36 else grip)
+  if not effects_only:s.arm(chest,j,w,H,style if k>.36 else grip)
   hands[j]=chest@T(*w)@H
  s.section='Jewelled gauntlet'
  a=pt(hands[1],(0,-.307,.297))

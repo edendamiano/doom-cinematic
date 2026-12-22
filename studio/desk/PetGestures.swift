@@ -27,6 +27,11 @@ import Foundation
 
     init(output: PetGestureOutput) { self.output = output }
 
+    func sizeChanged() {
+        // The first press at the new size may arrive before the next scene tick.
+        if target?.matchesCurrentSize != true { cancel() }
+    }
+
     func cancel() {
         invalidate()
         clearTouches()

@@ -25,7 +25,7 @@ Run `python gesture.py study-flight 2 12 move01:0,1,2,3` to render the four fram
 - The client selects a flight cycle based on the drag direction. The character banks in that direction, the foot sigil rotates and light from the palms trails behind. Both gallery scales use the same four poses for each direction.
 - The first frame contains a complete v3 atlas. Rows 0, 3, 4, 5, 6, 7 and 8 animate independently. They contain quiet breathing, greeting, hover, failure, input, work and review respectively. Four synchronized columns per row prevent restarts on client ticks.
 - A 20.16-second WebP clock interleaves short updates with 201 work poses. Only the work row contains the seven-spell routine. The sentinels and throne never appear in that row.
-- The client can switch back to the idle row before the task ends. An optional Mac pass follows the latest root turn using read-only status metadata. It overlays only the upper-body motion and effects. To regenerate it from the lit poses run `python desk/spells.py` from the studio directory. See [runtime details](desk/README.md).
+- The client can switch back to the idle row before the task ends. An optional Mac pass follows the latest root turn using read-only status metadata. It draws spell effects only. Cycles skips the full figure, including both arms, while retaining the wrist transforms for spell placement. To render and compile the effects run `python desk/spells.py` from the studio directory. See [runtime details](desk/README.md).
 
 ## Render the film and gallery
 
@@ -48,7 +48,7 @@ To reuse a finished movie, skip the film render and supply an existing MP4 as `D
 
 The optional Swift app in [desk](desk/README.md) follows the official pet window. It filters left mouse events by the receiving window and calibrated body geometry. Each cue uses a brief, non-activating, click-through Core Animation panel. Four tap regions, sustained hover, a stationary hold and landing respond with different effects. Dragging uses the native flight poses, with the optional landing ring on release inside the pet region. A double-click opens the Clock timer. A triple-click invokes interactive area selection through the system utility after the effect clears. The app never reads the captured image.
 
-When enabled, Service Management launches the per-user DoomSession observer. It watches app lifecycle events without polling or listening to input. Only DoomActions observes gestures, and it exits with the last client process. Reopening the helper pauses the current client session. A temporary marker records only the host process ID and launch time to distinguish a pause from an unexpected exit. Run `bash tests/macos.sh` in the source repository for local checks. Add `--integration` in a macOS GUI session to exercise the lifecycle with two disposable apps.
+When enabled, Service Management launches the per-user DoomSession observer. It watches app lifecycle events without polling or listening to input. Only DoomActions observes gestures, and it exits with the last client process. Shift-opening the helper pauses the current client session. A temporary marker records only the host process ID and launch time to distinguish a pause from an unexpected exit. Run `bash tests/macos.sh` in the source repository for local checks. Add `--integration` in a macOS GUI session to exercise the lifecycle with two disposable apps.
 
 ## Source map
 
