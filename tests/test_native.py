@@ -66,20 +66,47 @@ class NativePetTests(unittest.TestCase):
    if not i or row==7:poses.append((name,t))
    else:poses[-1]=(poses[-1][0],poses[-1][1]+t)
   self.assertEqual(poses,pacing.working())
+ def test_cast_links(self):
+  from studio.desk.spells import Performance, SPELLS, TRACKS, FRAMES, working
+  self.assertEqual(list(TRACKS),[*SPELLS,*(k+'2' for k in SPELLS)])
+  self.assertEqual(len(list(working())),14*40)
+  self.assertTrue(all(48<=t<=110 for _,t in working()))
+  for key in TRACKS:
+   # The next clip supplies the endpoint, with the same tangent.
+   end=Performance(key,1)
+   eps=1.e-6
+   for next_key in TRACKS:
+    start=Performance(next_key,0)
+    if end.start==start.start:continue
+    for part in range(3):
+     before=Performance(key,1-eps).sample(part)
+     after=Performance(next_key,eps).sample(part)
+     last=end.sample(part)
+     first=start.sample(part)
+     for a,b,c,d in zip(before,last,first,after):
+      self.assertAlmostEqual(b,c,places=8)
+      self.assertAlmostEqual((b-a)/eps,(d-c)/eps,delta=.05)
+  for key in SPELLS:
+   for hand in (0,1):
+    def path(track,i):return Performance(track,i/FRAMES).sample(hand)[:3]
+    # Require distinct wrist trajectories through the heart of the spell.
+    distances=[sum((x-y)**2 for x,y in zip(path(key,i),path(key+'2',i)))**.5
+               for i in range(10,31)]
+    self.assertGreater(sum(distances)/len(distances),.45,(key,hand))
  def test_working_costume(self):
   # Reject both regressions: a second face over the native hood and a
   # motionless pair of hands under a moving spell.
-  from studio import pacing
+  from studio.desk import spells
   import struct
   try:
    from PIL import Image
    import numpy as np
   except ImportError:self.skipTest('Pillow and NumPy enable pose inspection')
   data=(self.file.parents[1]/'studio'/'desk'/'Spells.bin').read_bytes()
-  self.assertEqual(data[:8],b'DOOMRIG3')
-  offset=8
+  self.assertEqual(struct.unpack_from('<8sII',data),(b'DOOMRIG4',14,40))
+  offset=16
   detail={}
-  for name,expected in pacing.working():
+  for name,expected in spells.working():
    duration,n=struct.unpack_from('<II',data,offset)
    offset+=8
    self.assertEqual(duration,expected)
@@ -100,7 +127,7 @@ class NativePetTests(unittest.TestCase):
     steel=(lum>52)&(lum<201)&(np.ptp(rgb,axis=-1)<32)
     detail.setdefault((name.split('-')[0],x),[]).append(steel)
   self.assertEqual(offset,len(data))
-  self.assertEqual(len(detail),14)
+  self.assertEqual(len(detail),28)
   for key, poses in detail.items():
    self.assertGreater(np.std(poses,axis=0).sum(),400,key)
  def test_eight_way_flight(self):

@@ -10,12 +10,14 @@
 
 <table>
 <tr>
-<td width="44%" align="center"><img src="release/Doom.gif" width="288" alt="七式连续施法"></td>
+<td width="44%" align="center"><img src="release/Doom.gif" width="288" alt="Mac 上的七种法术与十四段动作"></td>
 <td>
 
 **只要还在施法，任务就还在跑。**
 
-最初每放一招，Doom 都要站好，看着像是任务结束了。现在魔典、敕令、雷霆裁决、碎冠、蚀日、截雷和护盾连成一轮，约 20 秒。空闲时，他才收手，披风随呼吸轻动。
+装上 Mac 快捷操作后，七种法术各有两套动作。截雷时，他有时抬手接住闪电，收回胸前再推出去，有时侧身横扫。上一招收势，下一招顺势接上。
+
+每轮七招各出一次，下一轮换动作、换顺序。空闲时，他才收手，披风随呼吸轻动。
 
 双哨兵出现，轮到你回复。白袍登座，可以看结果了。红色幽影出现，任务失败。
 
@@ -61,7 +63,7 @@
 
 1. 解压 [Doom.zip](https://github.com/edendamiano/doom-cinematic/raw/refs/heads/main/release/Doom.zip)，把 `doom-cinematic` 文件夹放进 `~/.codex/pets/`。
 2. 在客户端的 **设置 → Mini & Pets** 里选中 **Doom · Cinematic**，用 **Pet size** 调整大小。
-3. 想用绿盾、计时器和截屏，按 [Mac 安装说明](studio/desk/README.md#安装) 启用快捷操作。它会跟随客户端启动和退出。
+3. 想用连续施法、绿盾、计时器和截屏，按 [Mac 安装说明](studio/desk/README.md#安装) 启用快捷操作。它会跟随客户端启动和退出。
 
 ## 下一招
 

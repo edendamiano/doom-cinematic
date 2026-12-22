@@ -485,7 +485,7 @@ def leg(g,s,pose):
  loft(shoe,boot,[(.126,.324,.36,0,-.425),(.196,.326,.374,0,-.425),(.292,.295,.312,0,-.425),(.357,.221,.209,0,-.396)],18,False,.017)
  for j in range(3):
   box(shoe@T(0,-.356+j*.112,.343+j*.062)@X(28),mail,(0,0,0),(.526,.126,.081),.029)
-def palm(g,s,style):
+def palm(g,s,style,flex=None):
  # Local +Z follows fingers. Palmar surface faces -Y.
  palmcloth=cloak if ivory else dark
  fingerplate=cloak if ivory else plate
@@ -493,22 +493,35 @@ def palm(g,s,style):
  ball(g,palmcloth,(0,0,.137),(.222,.139,.248),18)
  box(g,fingermail,(0,.073,.168),(.41,.154,.332),.06)
  box(g,fold if ivory else onyx,(0,-.077,.175),(.346,.109,.29),.04)
+ # Ease from a common casting hand into the sign, closing the outer
+ # fingers first. The studio's other performances keep their original grips.
+ sign,curl=flex if flex is not None else (1.,0.)
  for j in range(4):
-  x=(j-1.5)*(.123 if style=='two' else .111)*s
+  x=(j-1.5)*(.111+(.012*sign if style=='two' else 0))*s
   straight=style in ('open','cast','ask') or (style=='two' and j<2) or (style in ('chin','point') and j==0)
   bend=([7,10,8] if straight else [59,66,46])
   if style=="two" and j<2:bend=[2,2,3]
   if style=='ask':bend=[12,22,20]
   if style=='cast':bend=[(j-1.6)**2*9+8,16,5]
   if style=='relax':bend=[29+j*4,41,19]
-  H=g@T(x,0,.296)@Y((j-.5)*s*9.51 if style=='two' and j<2 else (j-1.35)*s*(9 if style=='cast' else 6 if style=='open' else 2.3))
-  for k,length in enumerate([.195,.161,.134] if (style=='two' and j<2) or (style=='point' and j==0) else [.164,.133,.11]):
+  spread=(j-.5)*9.51 if style=='two' and j<2 else (j-1.35)*(9 if style=='cast' else 6 if style=='open' else 2.3)
+  extended=(style=='two' and j<2) or (style=='point' and j==0)
+  lengths=[.164,.133,.11]
+  if extended:lengths=[a+(b-a)*sign for a,b in zip(lengths,[.195,.161,.134])]
+  if flex is not None:
+   grip=min(1.,curl*(.78+j*.13))
+   bend=[(a+(b-a)*sign)*(1-grip)+c*grip for a,b,c in zip((20,26,12),bend,(59,66,46))]
+   spread=((1-sign)*(j-1.35)*6+sign*spread)*(1-grip*.86)
+  H=g@T(x,0,.296)@Y(s*spread)
+  for k,length in enumerate(lengths):
    H=H@X(bend[k]);l=length*[.96,1,.94,.771][j]
    ball(H,fold if ivory else onyx,(0,0,.019),.064 if ivory else .069,10)
    cyl(H,fingerplate if j%2==0 else fingermail,(0,0,.021),(0,0,l),.06,.052,9,.009,False)
    H=H@T(0,0,l)
   ball(H,fingerplate,(0,0,0),.052,8)
- th=g@T(-s*.171,-.017,.104)@Y(-s*(56 if style in ('cast','open','ask') else 31))@X(24)
+ thumb=56 if style in ('cast','open','ask') else 31
+ if flex is not None:thumb=(43+(thumb-43)*sign)*(1-.45*curl)
+ th=g@T(-s*.171,-.017,.104)@Y(-s*thumb)@X(24)
  for a in (0,18,23):
   th=th@X(a)
   ball(th,palmcloth,(0,0,.02),.08,9)
@@ -522,7 +535,7 @@ def ward(h,ma,w=1):
  for side in (-1,1):
   tube(h,ma,[(.06*w*side,-.018,0),(.146*w*side,-.011,.062*w),(.206*w*side,-.003,0),(.145*w*side,-.016,-.062*w)],.008*w,5,True)
  ball(h,ma,(0,-.012,0),.018*w,9)
-def arm(g,s,W,H,style='relax',raiseby=0):
+def arm(g,s,W,H,style='relax',raiseby=0,flex=None):
  global section
  section='Sleeve '+str(s)
  A=V((s*1.135,0,5.551+raiseby))
@@ -595,10 +608,11 @@ def arm(g,s,W,H,style='relax',raiseby=0):
   tube(h,cloak,rows[-1],.036,7,True)
  ball(g,fold if ivory else onyx,B,.204)
  section='Gauntlet '+str(s)
- f=g@M.Translation(B)@H@(M.Scale(1.215,4) if style in ('two','point') else I)
- palm(f,s,style)
- ward(f@T(0,-.134,.147),fx if style=='two' else inlay,.93)
- ward(f@T(0,.163,.175)@Z(180),fx if style=='two' else inlay,.953)
+ scale=1.215 if flex is None else 1+.16*flex[0]
+ f=g@M.Translation(B)@H@(M.Scale(scale,4) if style in ('two','point') else I)
+ palm(f,s,style,flex)
+ ward(f@T(0,-.134,.147),fx if style=='two' and flex is None else inlay,.93)
+ ward(f@T(0,.163,.175)@Z(180),fx if style=='two' and flex is None else inlay,.953)
 def lightstage(res,samples,cameraheight=3.94,scale=8.78):
  global scene
  scene=bpy.context.scene

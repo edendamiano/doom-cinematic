@@ -170,8 +170,7 @@ def create(name,u,*,sleeves=None):
  if sleeves:
   # Register the working skeleton to the native belt. Keep the head, feet,
   # skirt and hem exclusively in the host's breathing animation.
-  chest=T(0,0,3.82)@Z(yaw+.68*twist)@X(lean*.82)@T(0,0,-3.82+.019*beat)
-  sleeves(s,t,power,beat)
+  chest=sleeves.torso(s,t,power,beat)
   s.torso(chest,t)
  else:
   feet={}
@@ -183,6 +182,11 @@ def create(name,u,*,sleeves=None):
   neck=chest@T(0,-.113,6.784);s.head(neck@Z(face)@X(chin)@Y(roll),neck)
  hands={}
  for j in [-1,1]:
+  if sleeves:
+   w,H,style,flex=sleeves.hand(s,j)
+   s.arm(chest,j,w,H,style,flex=flex)
+   hands[j]=chest@T(*w)@H
+   continue
   base,h0,grip=palm(j);target=base.copy();h=h0;style=grip;k=v
   if name=='greet' and j==1:target+=V((.055,-.08,.174));h=Z(44)@X(73)@Z(177)
   if name=='relic' and j==1:target=V((2.118,-1.214,4.512+.061*beat));h=Z(41)@X(63)@Z(177)
@@ -203,20 +207,6 @@ def create(name,u,*,sleeves=None):
    base=base.lerp(V((j*.774,-1.318,4.143)),fold)
    h0=qmix(h0,X(102)@Z(-87*j),fold)
    target=V((j*2.632,-.811,5.682+.102*beat));h=Y(56*j)@X(21);style='open';k=ease(u,.179,.457,.556,.843)
-  if sleeves and j<0 and name in ('edict','bolt','relic'):
-   # Free hand counterbalances the raised wand hand; each spell has its
-   # own anticipation and follow-through instead of a dangling idle fist.
-   sweep=ease(u,.10,.44,.60,.94)
-   if name=='edict':
-    strike=ease(u,.27,.459,.622,.755)
-    target=V((-1.83-.39*strike,-1.33,4.36-.43*strike))
-    h=Z(-36)@X(82)@Z(118);style='cast'
-   elif name=='bolt':
-    target=V((-1.61+.76*sweep,-1.62,4.15+.61*sweep))
-    h=Z(-14)@X(64)@Z(173);style='fist'
-   else:
-    target=V((-1.63+.98*sweep,-1.74,4.12+.17*beat))
-    h=Z(-54)@X(71)@Z(184);style='ask'
   if ritual:target,h,style=ritual.pose(j,u,v,power,t)
   w=base.lerp(target,k);w.z+=.055*beat
   H=qmix(h0,h,k)
@@ -226,6 +216,9 @@ def create(name,u,*,sleeves=None):
  a=pt(hands[1],(0,-.307,.297))
  flame=.661+.063*beat
  if name not in ('breath','greet','relic'):flame*=max(.0,1-v*1.391)
+ if sleeves:
+  sleeves.bridge(s,hands,t,rgb)
+  flame=flame*power if name=='relic' else 0.
  if gift:
   import offerings
   offerings.draw(gift,hands[1],strength)

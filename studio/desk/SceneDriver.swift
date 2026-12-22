@@ -119,39 +119,160 @@ struct WorkPlayback {
 }
 
 struct SpellStrip {
-    let frames: [(Double,Data)]
-    let length: Double
-    init?(_ data: Data) {
-        // Only the new sleeve, shoulder, and spell pass may follow native poses.
-        let signature = Data("DOOMRIG3".utf8)
-        guard data.starts(with: signature) else { return nil }
-        var pos=signature.count, timeline=[(Double,Data)](), time=0.0
-        while pos<data.count {
-            guard pos+8<=data.count, timeline.count<300 else { return nil }
-            func word(_ offset:Int) -> Int {
-                Int(data.withUnsafeBytes { UInt32(littleEndian:$0.loadUnaligned(fromByteOffset:offset,as:UInt32.self)) })
-            }
-            let ms=word(pos), n=word(pos+4)
-            pos+=8
-            guard (65...180).contains(ms), n>12, n<=data.count-pos else { return nil }
-            let bytes=data.subdata(in:pos..<(pos+n))
-            timeline.append((time,bytes))
-            time+=Double(ms)/1000
-            pos+=n
+    static let families = 7
+    static let framesPerSegment = 40
+
+    struct Segment {
+        let frames: [(time: Double, image: Data)]
+        let length: Double
+
+        func index(at time: Double) -> Int {
+            frames.lastIndex { $0.time <= time } ?? 0
         }
-        guard timeline.count==201, abs(time-20.16)<0.001 else { return nil }
-        frames=timeline
-        length=time
+
+        func end(of index: Int) -> Double {
+            index + 1 < frames.count ? frames[index + 1].time : length
+        }
     }
-    // Schedule the next pose on its authored timestamp. A bare 16 Hz timer
-    // would alternate a 100 ms pose between 62.5 ms and 125 ms on screen.
-    func delay(after index: Int, at elapsed: Double) -> Double {
-        let boundary = index+1 < frames.count ? frames[index+1].0 : length
-        return max(0, boundary - elapsed.truncatingRemainder(dividingBy: length))
+
+    let segments: [Segment]
+
+    init?(_ data: Data) {
+        let signature = Data("DOOMRIG4".utf8)
+        guard data.count >= signature.count + 8, data.starts(with: signature) else { return nil }
+        func word(_ offset: Int) -> Int {
+            Int(data.withUnsafeBytes {
+                UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self))
+            })
+        }
+        let count = word(signature.count)
+        let framesPerSegment = word(signature.count + 4)
+        guard count == Self.families * 2, framesPerSegment == Self.framesPerSegment else { return nil }
+        var pos = signature.count + 8
+        var clips = [Segment]()
+        for _ in 0..<count {
+            var frames = [(time: Double, image: Data)]()
+            var time = 0.0
+            for _ in 0..<framesPerSegment {
+                guard data.count - pos >= 8 else { return nil }
+                let ms = word(pos)
+                let n = word(pos + 4)
+                pos += 8
+                guard (48...110).contains(ms), n > 12, n <= data.count - pos else { return nil }
+                frames.append((time, data.subdata(in: pos..<(pos + n))))
+                time += Double(ms) / 1000
+                pos += n
+            }
+            clips.append(Segment(frames: frames, length: time))
+        }
+        guard pos == data.count else { return nil }
+        segments = clips
     }
-    func index(_ now:Double)->Int {
-        let tick=now.truncatingRemainder(dividingBy:length)
-        return frames.lastIndex(where: { $0.0 <= tick }) ?? 0
+}
+
+/// One cast per spell in each group of seven. Alternate A to B with B to A.
+struct SpellOrder {
+    private let families = SpellStrip.families
+    private var pending = [Int]()
+    private var recent = [Int]()
+    private var startsFromB: Bool?
+
+    mutating func startTask() {
+        pending.removeAll(keepingCapacity: true)
+        startsFromB = nil
+    }
+
+    mutating func next<R: RandomNumberGenerator>(using random: inout R) -> Int {
+        if pending.isEmpty {
+            let fromB = startsFromB ?? Bool.random(using: &random)
+            startsFromB = fromB
+            pending = Array(makeCycle(fromB: fromB, using: &random).reversed())
+        }
+        let segment = pending.removeLast()
+        recent.append(segment % families)
+        if recent.count > 3 { recent.removeFirst() }
+        return segment
+    }
+
+    private func makeCycle<R: RandomNumberGenerator>(fromB: Bool, using random: inout R) -> [Int] {
+        var candidates = Array(0..<families)
+        var first = [Int]()
+        for _ in 0..<families {
+            let blocked = (recent + first).suffix(3)
+            let chosen = candidates.filter { !blocked.contains($0) }.randomElement(using: &random)!
+            first.append(chosen)
+            candidates.removeAll { $0 == chosen }
+        }
+
+        // Seven casts flip the entry pose. Retaining each spell's local
+        // parity in round two selects its other authored variant.
+        var choices = (0..<2).map { parity in
+            stride(from: parity, to: families, by: 2).map { first[$0] }
+        }
+        var second = [Int]()
+        for index in 0..<families {
+            let parity = index % 2
+            // Only the first three picks can overlap the prior round's tail.
+            // The parity pools always leave a choice at those positions.
+            let blocked = (first + second).suffix(3)
+            let chosen = choices[parity].filter { !blocked.contains($0) }.randomElement(using: &random)!
+            second.append(chosen)
+            choices[parity].removeAll { $0 == chosen }
+        }
+        if first == second {
+            second.swapAt(families - 1, families - 3)
+        }
+
+        return (first + second).enumerated().map { index, family in
+            family + (index.isMultiple(of: 2) == fromB ? families : 0)
+        }
+    }
+}
+
+struct SpellTimeline {
+    struct Sample {
+        let segment: Int
+        let frame: Int
+        let speed: Double
+        let delay: Double
+        var key: Int { segment * SpellStrip.framesPerSegment + frame }
+    }
+
+    private struct Cast {
+        let segment: Int
+        let start: Double
+        let speed: Double
+    }
+
+    private var order = SpellOrder()
+    private var current: Cast?
+
+    mutating func startTask() {
+        order.startTask()
+        current = nil
+    }
+
+    private mutating func makeCast<R: RandomNumberGenerator>(starting: Double, using random: inout R) -> Cast {
+        Cast(segment: order.next(using: &random), start: starting, speed: .random(in: 0.94...1.06, using: &random))
+    }
+
+    mutating func sample<R: RandomNumberGenerator>(at elapsed: Double, in strip: SpellStrip,
+                                                    using random: inout R) -> Sample {
+        var cast = current ?? makeCast(starting: 0, using: &random)
+        var clip = strip.segments[cast.segment]
+        var end = cast.start + clip.length / cast.speed
+        while elapsed >= end {
+            cast = makeCast(starting: end, using: &random)
+            clip = strip.segments[cast.segment]
+            end = cast.start + clip.length / cast.speed
+        }
+        current = cast
+        let time = max(0, elapsed - cast.start) * cast.speed
+        let frame = clip.index(at: time)
+        // Keep the authored timestamps after scaling. An input pause seeks
+        // on the very same clock, without starting the cast over.
+        let deadline = cast.start + clip.end(of: frame) / cast.speed
+        return Sample(segment: cast.segment, frame: frame, speed: cast.speed, delay: max(0, deadline - elapsed))
     }
 }
 
@@ -233,6 +354,8 @@ struct CaptureDwell {
     private let response=MagicRipple()
     private var phase=WorkPhase.quiet
     private var playback = WorkPlayback()
+    private var timeline = SpellTimeline()
+    private var random = SystemRandomNumberGenerator()
     private var mutedUntil=0.0
     private var lastIndex = -1
     private var probeTime = 0.0
@@ -310,6 +433,7 @@ struct CaptureDwell {
                     self.clear()
                     self.phase=result
                     self.playback.setWorking(result.active, at: self.now)
+                    if result.active { self.timeline.startTask() }
                     if mark, let target=self.target, self.busy?()==false, self.now>=self.mutedUntil,
                        PetTarget.lookup(Int(target.window))==target {
                         self.response.show(.crown,at:target.appKitFrame,completion:true)
@@ -447,13 +571,13 @@ struct CaptureDwell {
             return
         }
         guard let strip else{return}
-        let index=strip.index(elapsed)
-        let deadline = t + strip.delay(after: index, at: elapsed)
+        let sample = timeline.sample(at: elapsed, in: strip, using: &random)
+        let deadline = t + sample.delay
         defer {
             // Retain the input polling bound, including during slow poses.
             clock?.fireDate = Date(timeIntervalSinceNow: min(0.0625, max(0.002, deadline - now)))
         }
-        guard index != lastIndex else{return}
+        guard sample.key != lastIndex else{return}
         if panel == nil {
             let p=PassThrough(contentRect:frame,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:true)
             p.isOpaque=false;p.backgroundColor = .clear;p.hasShadow=false
@@ -468,7 +592,7 @@ struct CaptureDwell {
             panel=p
         }
         guard let panel, let layer=panel.contentView?.layer,
-              let source=CGImageSourceCreateWithData(strip.frames[index].1 as CFData,nil),
+              let source=CGImageSourceCreateWithData(strip.segments[sample.segment].frames[sample.frame].image as CFData,nil),
               let image=CGImageSourceCreateImageAtIndex(source,0,nil) else{clear();return}
         CATransaction.begin();CATransaction.setDisableActions(true)
         if lastIndex<0 {
@@ -482,6 +606,6 @@ struct CaptureDwell {
             panel.ignoresMouseEvents = true
             panel.orderFrontRegardless()
         }
-        lastIndex=index
+        lastIndex=sample.key
     }
 }
