@@ -1,7 +1,43 @@
 import AppKit
 import SQLite3
 @main struct SceneTests {
+ static func playbackTiming() {
+    var work = WorkPlayback()
+    precondition(work.elapsed(at: 10) == nil)
+    work.setWorking(true, at: 100)
+    precondition(work.elapsed(at: 102.46) == nil)
+    precondition(abs((work.elapsed(at: 102.7) ?? -1) - 0.1) < 0.000001)
+
+    work.pointer(inside: true, pressed: false, at: 110)
+    precondition(work.elapsed(at: 112.52) == nil)
+    for i in 0...400 {
+        let now = 112.7 + 0.1 * Double(i)
+        work.pointer(inside: true, pressed: false, at: now)
+        // A stationary cursor allows casting to continue on the original clock.
+        precondition(abs((work.elapsed(at: now) ?? -1) - (now - 102.6)) < 0.000001)
+    }
+
+    work.pointer(inside: true, pressed: true, at: 160)
+    work.pointer(inside: false, pressed: true, at: 165)
+    precondition(work.elapsed(at: 167) == nil)
+    work.pointer(inside: false, pressed: false, at: 170)
+    precondition(work.elapsed(at: 172.10) == nil)
+    precondition(abs((work.elapsed(at: 172.4) ?? -1) - (172.4 - 102.6)) < 0.000001)
+
+    // Reacquiring a resized pet reserves its native pose without restarting the strip.
+    work.reserve(.running, at: 180)
+    work.reserve(.drag, at: 180.1)
+    precondition(work.elapsed(at: 182.46) == nil)
+    precondition(abs((work.elapsed(at: 182.7) ?? -1) - (182.7 - 102.6)) < 0.000001)
+    work.setWorking(false, at: 190)
+    precondition(work.elapsed(at: 192) == nil)
+    work.setWorking(true, at: 193)
+    precondition(work.elapsed(at: 195.46) == nil)
+    precondition(abs((work.elapsed(at: 195.7) ?? -1) - 0.1) < 0.000001)
+ }
+
  static func main() throws {
+    playbackTiming()
     var dwell=CaptureDwell()
     precondition(!dwell.sample(true,now:0))
     precondition(!dwell.sample(true,now:0.4))
@@ -35,12 +71,19 @@ import SQLite3
     precondition(strip.index(0)==0 && strip.index(strip.length)==0)
     for (i,(time,bytes)) in strip.frames.enumerated(){
         precondition(strip.index(time+0.01)==i)
-        guard let image=CGImageSourceCreateWithData(bytes as CFData,nil),
-              CGImageSourceCreateImageAtIndex(image,0,nil)?.width==384 else{fatalError("Invalid frame")}
+        let next = i+1 < strip.frames.count ? strip.frames[i+1].0 : strip.length
+        for loop in [0.0,1.0,50.0] {
+            let delay = strip.delay(after:i, at:loop*strip.length + time + 0.01)
+            precondition(abs(delay-(next-time-0.01))<0.000001)
+        }
+        guard let source=CGImageSourceCreateWithData(bytes as CFData,nil),
+              let image=CGImageSourceCreateImageAtIndex(source,0,nil),
+              image.width==384, image.height==416 else{fatalError("Invalid frame")}
     }
     precondition(SpellStrip(Data(data.prefix(data.count-1)))==nil)
     precondition(SpellStrip(Data(data.dropFirst(8))) == nil, "Rejected old torso overlay")
     precondition(SpellStrip(Data("DOOMFX01".utf8) + data.dropFirst(8)) == nil)
+    precondition(SpellStrip(Data("DOOMFX02".utf8) + data.dropFirst(8)) == nil)
     let url=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let path=url.path
     precondition(WorkPhase.read(path,now:100000) == .quiet)
@@ -49,18 +92,36 @@ import SQLite3
     precondition(sqlite3_open(path,&db)==SQLITE_OK)
     defer{sqlite3_close(db);try? FileManager.default.removeItem(at:url)}
     func sql(_ query:String){precondition(sqlite3_exec(db,query,nil,nil,nil)==SQLITE_OK)}
-    sql("CREATE TABLE thread_turns (turn_id TEXT,root_turn_id TEXT,status TEXT,started_at INTEGER,completed_at INTEGER)")
-    sql("INSERT INTO thread_turns VALUES ('a','a','inProgress',99999,NULL),('b','a','completed',99999,100000)")
-    precondition(WorkPhase.read(path,now:100000).active)
+    sql("CREATE TABLE thread_turns (thread_id TEXT, turn_id TEXT,root_turn_id TEXT,status TEXT,started_at INTEGER,completed_at INTEGER)")
+    sql("INSERT INTO thread_turns VALUES ('one','a','a','inProgress',99999,NULL),('one','b','a','completed',99999,100000)")
+    let previous=WorkPhase.read(path,now:100000)
+    precondition(previous.active)
     precondition(!WorkPhase.read(path,now:200000).active)
     for status in ["waiting","interrupted","failed","completed"] {
         sql("UPDATE thread_turns SET status='"+status+"' WHERE turn_id='a'")
         precondition(!WorkPhase.read(path,now:100000).active)
     }
-    let previous=WorkPhase(started:99999,active:true)
     sql("UPDATE thread_turns SET completed_at=100000 WHERE turn_id='a'")
     let complete=WorkPhase.read(path,now:100001)
     precondition(complete.celebrates(previous) && !complete.celebrates(complete) && !complete.celebrates(.quiet))
-    print("PASS · stable hover, drag suppression, 201 magic layers, read-only root task state, interruptions and completion")
+    sql("INSERT INTO thread_turns VALUES ('two','c','c','inProgress',99999,NULL)")
+    let next=WorkPhase.read(path,now:100001)
+    precondition(next.active && next.started == previous.started && next != previous)
+    precondition(!complete.celebrates(next))
+    // A completed unrelated root must not end the currently active turn.
+    sql("INSERT INTO thread_turns VALUES ('three','d','d','completed',100000,100000)")
+    precondition(WorkPhase.read(path,now:100000)==next)
+    sql("INSERT INTO thread_turns VALUES ('four','e','e','inProgress',100000,NULL)")
+    let parallel=WorkPhase.read(path,now:100000,watching:next.row)
+    precondition(parallel.active && parallel.row>next.row)
+    sql("UPDATE thread_turns SET status='completed', completed_at=100001 WHERE turn_id='e'")
+    precondition(WorkPhase.read(path,now:100001,watching:parallel.row)==next)
+    sql("UPDATE thread_turns SET status='completed', completed_at=100002 WHERE turn_id='c'")
+    precondition(WorkPhase.read(path,now:100002,watching:next.row).celebrates(next))
+    // An abandoned active record cannot revive after a later root on its own thread.
+    sql("UPDATE thread_turns SET status='inProgress', completed_at=NULL WHERE turn_id='c'")
+    sql("INSERT INTO thread_turns VALUES ('two','f','f','interrupted',100003,100003)")
+    precondition(!WorkPhase.read(path,now:100004).active)
+    print("PASS · parallel work, native motion timing, stationary hover, drag release, resizing, 201 synchronized layers, and distinct turns")
  }
 }

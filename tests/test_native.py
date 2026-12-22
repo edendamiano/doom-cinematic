@@ -66,6 +66,43 @@ class NativePetTests(unittest.TestCase):
    if not i or row==7:poses.append((name,t))
    else:poses[-1]=(poses[-1][0],poses[-1][1]+t)
   self.assertEqual(poses,pacing.working())
+ def test_working_costume(self):
+  # Reject both regressions: a second face over the native hood and a
+  # motionless pair of hands under a moving spell.
+  from studio import pacing
+  import struct
+  try:
+   from PIL import Image
+   import numpy as np
+  except ImportError:self.skipTest('Pillow and NumPy enable pose inspection')
+  data=(self.file.parents[1]/'studio'/'desk'/'Spells.bin').read_bytes()
+  self.assertEqual(data[:8],b'DOOMRIG3')
+  offset=8
+  detail={}
+  for name,expected in pacing.working():
+   duration,n=struct.unpack_from('<II',data,offset)
+   offset+=8
+   self.assertEqual(duration,expected)
+   with Image.open(io.BytesIO(data[offset:offset+n])) as image:
+    self.assertEqual(image.size,(384,416))
+    rgba=np.asarray(image.convert('RGBA'))
+   offset+=n
+   alpha=rgba[:,:,3]
+   self.assertFalse(alpha[45:103,162:222].any(),name)
+   self.assertLess(alpha[325:388,135:248].max(),200,name)
+   for x,y,r,b in ((98,155,134,245),(238,145,300,222)):
+    self.assertEqual(alpha[y:b,x:r].min(),255,name)
+   # Compare brushed metal on each side separately, excluding the bright
+   # cores of the spells, their coloured auras and the dark backing cloth.
+   for x in (90,238):
+    rgb=rgba[139:230,x:x+59,:3]
+    lum=rgb.mean(axis=-1)
+    steel=(lum>52)&(lum<201)&(np.ptp(rgb,axis=-1)<32)
+    detail.setdefault((name.split('-')[0],x),[]).append(steel)
+  self.assertEqual(offset,len(data))
+  self.assertEqual(len(detail),14)
+  for key, poses in detail.items():
+   self.assertGreater(np.std(poses,axis=0).sum(),400,key)
  def test_eight_way_flight(self):
   from studio import pacing
   try:from PIL import Image

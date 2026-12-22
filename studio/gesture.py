@@ -100,10 +100,10 @@ def seated(u):
   lamp('Control',p,14*glow,A,.52)
  sorcery.audience(t,ramp(.2,.86,weight),p)
  omen(2,t)
-def create(name,u,*,effects_only=False):
- if effects_only:
+def create(name,u,*,sleeves=None):
+ if sleeves:
   from pacing import CASTS
-  if name not in CASTS:raise ValueError("Only the seven work effects have a standalone pass")
+  if name not in CASTS:raise ValueError("Only the seven casts have detachable sleeves")
  gift=name[4:] if name.startswith('gift') else None
  strength=u
  if gift:name,u='greet',1.
@@ -167,7 +167,13 @@ def create(name,u,*,effects_only=False):
   wind+=.911*shift;flare+=.674*shift;rise=.261*shift;drift+=.15*beat
  g=T(0,0,rise)@Z(yaw);lower=g@T(0,0,duck)
  chest=lower@T(0,0,3.82)@Z(twist)@X(lean)@T(0,0,-3.82+.031*beat)
- if not effects_only:
+ if sleeves:
+  # Register the working skeleton to the native belt. Keep the head, feet,
+  # skirt and hem exclusively in the host's breathing animation.
+  chest=T(0,0,3.82)@Z(yaw+.68*twist)@X(lean*.82)@T(0,0,-3.82+.019*beat)
+  sleeves(s,t,power,beat)
+  s.torso(chest,t)
+ else:
   feet={}
   for j in [-1,1]:feet[j]=(.69-.248*shift,-.032*j+.86*shift,.01+(.917+.123*j)*shift,20*shift)
   s.cloakmesh(lower,t,wind,drift,flare,lean);s.skirt(lower,t,0,feet,duck)
@@ -197,10 +203,24 @@ def create(name,u,*,effects_only=False):
    base=base.lerp(V((j*.774,-1.318,4.143)),fold)
    h0=qmix(h0,X(102)@Z(-87*j),fold)
    target=V((j*2.632,-.811,5.682+.102*beat));h=Y(56*j)@X(21);style='open';k=ease(u,.179,.457,.556,.843)
+  if sleeves and j<0 and name in ('edict','bolt','relic'):
+   # Free hand counterbalances the raised wand hand; each spell has its
+   # own anticipation and follow-through instead of a dangling idle fist.
+   sweep=ease(u,.10,.44,.60,.94)
+   if name=='edict':
+    strike=ease(u,.27,.459,.622,.755)
+    target=V((-1.83-.39*strike,-1.33,4.36-.43*strike))
+    h=Z(-36)@X(82)@Z(118);style='cast'
+   elif name=='bolt':
+    target=V((-1.61+.76*sweep,-1.62,4.15+.61*sweep))
+    h=Z(-14)@X(64)@Z(173);style='fist'
+   else:
+    target=V((-1.63+.98*sweep,-1.74,4.12+.17*beat))
+    h=Z(-54)@X(71)@Z(184);style='ask'
   if ritual:target,h,style=ritual.pose(j,u,v,power,t)
   w=base.lerp(target,k);w.z+=.055*beat
   H=qmix(h0,h,k)
-  if not effects_only:s.arm(chest,j,w,H,style if k>.36 else grip)
+  s.arm(chest,j,w,H,style if k>.36 else grip)
   hands[j]=chest@T(*w)@H
  s.section='Jewelled gauntlet'
  a=pt(hands[1],(0,-.307,.297))

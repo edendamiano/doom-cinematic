@@ -2,32 +2,45 @@ import AppKit
 import QuartzCore
 import SQLite3
 
-// Only the latest top-level turn, never a tool's own short-lived child turn.
+// Prefer a live root turn across threads. Newer finished threads and
+// short-lived child turns must not put an older, still-running task to sleep.
 // This query never selects a message, title, item payload or file name.
 struct WorkPhase: Equatable, Sendable {
     let started: Int64
     let active: Bool
     var finished = false
+    var row: Int64 = 0
     static let quiet = WorkPhase(started: 0, active: false)
     func celebrates(_ previous: WorkPhase) -> Bool {
-        finished && previous.active && previous.started == started
+        finished && previous.active && previous.row == row && previous.started == started
     }
-    static func read(_ path: String, now: Int64) -> WorkPhase {
+    static func read(_ path: String, now: Int64, watching: Int64 = 0) -> WorkPhase {
         var db: OpaquePointer?
         defer { sqlite3_close(db) }
         guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else { return .quiet }
         let sql = """
-        SELECT started_at, status='inProgress' AND completed_at IS NULL, status='completed' AND completed_at IS NOT NULL
-        FROM thread_turns WHERE root_turn_id=turn_id
-        ORDER BY rowid DESC LIMIT 1
+        SELECT t.rowid, t.started_at, t.status='inProgress' AND t.completed_at IS NULL AS active,
+               t.status='completed' AND t.completed_at IS NOT NULL
+        FROM thread_turns t
+        WHERE t.root_turn_id=t.turn_id AND t.started_at BETWEEN ?1 AND ?2
+          AND (t.status!='inProgress' OR NOT EXISTS (
+              SELECT 1 FROM thread_turns newer
+              WHERE newer.thread_id=t.thread_id AND newer.rowid>t.rowid
+                AND newer.root_turn_id=newer.turn_id))
+        ORDER BY active DESC, (t.rowid=?3 AND t.status!='inProgress') DESC, t.rowid DESC LIMIT 1
         """
         var stmt: OpaquePointer?
+        sqlite3_busy_timeout(db, 40)
         guard sqlite3_prepare_v2(db,sql,-1,&stmt,nil)==SQLITE_OK else { return .quiet }
         defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int64(stmt, 1, now-86399)
+        sqlite3_bind_int64(stmt, 2, now+5)
+        sqlite3_bind_int64(stmt, 3, watching)
         guard sqlite3_step(stmt)==SQLITE_ROW else { return .quiet }
-        let start = sqlite3_column_int64(stmt,0)
+        let start = sqlite3_column_int64(stmt,1)
         guard start>0, start<=now+5, now-start<86400 else { return .quiet }
-        return WorkPhase(started:start,active:sqlite3_column_int(stmt,1)==1,finished:sqlite3_column_int(stmt,2)==1)
+        return WorkPhase(started: start, active: sqlite3_column_int(stmt,2) == 1,
+                         finished: sqlite3_column_int(stmt,3) == 1, row: sqlite3_column_int64(stmt,0))
     }
 }
 
@@ -53,12 +66,64 @@ struct HoverGate {
     mutating func block() { fired=true }
 }
 
+/// The native renderer changes poses before any continuation is visible.
+/// Uptime keeps the pose and spell in phase through pauses and wall-clock changes.
+struct WorkPlayback {
+    enum NativeMotion {
+        case running, hover, drag
+
+        var duration: TimeInterval {
+            switch self {
+            case .running: 2.46
+            case .hover: 2.52
+            case .drag: 2.10
+            }
+        }
+    }
+
+    private static let settlingTime: TimeInterval = 0.14
+    private var origin: TimeInterval?
+    private var reservedUntil: TimeInterval = 0
+    private var hovering = false
+    private var pressingPet = false
+
+    mutating func setWorking(_ working: Bool, at now: TimeInterval) {
+        // Database timestamps identify old turns but have one-second resolution.
+        // Start the delay at the moment the state transition was observed.
+        origin = working ? now + NativeMotion.running.duration + Self.settlingTime : nil
+    }
+
+    mutating func reserve(_ motion: NativeMotion, at now: TimeInterval) {
+        reservedUntil = max(reservedUntil, now + motion.duration + Self.settlingTime)
+    }
+
+    mutating func hover(_ inside: Bool, at now: TimeInterval) {
+        if inside && !hovering { reserve(.hover, at: now) }
+        hovering = inside
+    }
+
+    mutating func pointer(inside: Bool, pressed: Bool, at now: TimeInterval) {
+        hover(inside, at: now)
+        if pressed && inside { pressingPet = true }
+        // Sample the actual button state, even after a release outside the pet.
+        if !pressed && pressingPet {
+            pressingPet = false
+            reserve(.drag, at: now)
+        }
+    }
+
+    func elapsed(at now: TimeInterval) -> TimeInterval? {
+        guard let origin, now >= max(origin, reservedUntil), !pressingPet else { return nil }
+        return now - origin
+    }
+}
+
 struct SpellStrip {
     let frames: [(Double,Data)]
     let length: Double
     init?(_ data: Data) {
-        // Reject legacy strips that included a second animated torso.
-        let signature = Data("DOOMFX02".utf8)
+        // Only the new sleeve, shoulder, and spell pass may follow native poses.
+        let signature = Data("DOOMRIG3".utf8)
         guard data.starts(with: signature) else { return nil }
         var pos=signature.count, timeline=[(Double,Data)](), time=0.0
         while pos<data.count {
@@ -78,13 +143,18 @@ struct SpellStrip {
         frames=timeline
         length=time
     }
+    // Schedule the next pose on its authored timestamp. A bare 16 Hz timer
+    // would alternate a 100 ms pose between 62.5 ms and 125 ms on screen.
+    func delay(after index: Int, at elapsed: Double) -> Double {
+        let boundary = index+1 < frames.count ? frames[index+1].0 : length
+        return max(0, boundary - elapsed.truncatingRemainder(dividingBy: length))
+    }
     func index(_ now:Double)->Int {
         let tick=now.truncatingRemainder(dividingBy:length)
         return frames.lastIndex(where: { $0.0 <= tick }) ?? 0
     }
 }
 
-// The native client is the only renderer of the figure. The strip is spell geometry only.
 // Option is sampled only over the visible pet, never as a keyboard event.
 struct CaptureDwell {
     private var since: Double?
@@ -120,6 +190,7 @@ struct CaptureDwell {
     private var input=HoverGate()
     private let response=MagicRipple()
     private var phase=WorkPhase.quiet
+    private var playback = WorkPlayback()
     private var mutedUntil=0.0
     private var lastIndex = -1
     private var probeTime = 0.0
@@ -140,12 +211,14 @@ struct CaptureDwell {
         tokens.append(center.addObserver(forName:NSWorkspace.activeSpaceDidChangeNotification,
                                          object:nil,queue:.main) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.clear()
-                self?.dismissTouches?()
-                self?.dwell = CaptureDwell()
-                self?.input = HoverGate()
-                self?.target = nil
-                self?.probeTime = 0
+                guard let self else { return }
+                self.clear()
+                self.dismissTouches?()
+                self.dwell = CaptureDwell()
+                self.input = HoverGate()
+                self.target = nil
+                self.probeTime = 0
+                self.playback.pointer(inside: false, pressed: false, at: self.now)
             }
         })
         for name in [NSWorkspace.willSleepNotification,NSWorkspace.screensDidSleepNotification,NSWorkspace.sessionDidResignActiveNotification,
@@ -153,36 +226,46 @@ struct CaptureDwell {
             let sleep=[NSWorkspace.willSleepNotification,NSWorkspace.screensDidSleepNotification,NSWorkspace.sessionDidResignActiveNotification].contains(name)
             tokens.append(center.addObserver(forName:name,object:nil,queue:.main){ [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.suspended=sleep
-                    self?.dwell=CaptureDwell()
-                    self?.clear()
-                    self?.probeTime=0
+                    guard let self else { return }
+                    self.suspended=sleep
+                    self.dwell=CaptureDwell()
+                    self.clear()
+                    self.probeTime=0
+                    self.playback.pointer(inside: false, pressed: false, at: self.now)
                 }
             })
         }
         clock=Timer.scheduledTimer(withTimeInterval:0.0625,repeats:true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
-        clock?.tolerance=0.009
-        signal=Timer.scheduledTimer(withTimeInterval:1.0,repeats:true) { [weak self] _ in
+        clock?.tolerance=0.003
+        signal=Timer.scheduledTimer(withTimeInterval:0.4,repeats:true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
-        signal?.tolerance=0.14
+        signal?.tolerance=0.035
         poll()
     }
     private func poll() {
         guard !suspended,!queryBusy,clock != nil else{return}
         queryBusy=true
         let path=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex/thread_history_1.sqlite").path
+        let watched = phase.active ? phase.row : 0
         DispatchQueue.global(qos:.utility).async { [weak self] in
-            let result=WorkPhase.read(path,now:Int64(Date().timeIntervalSince1970))
+            let result=WorkPhase.read(path,now:Int64(Date().timeIntervalSince1970),watching:watched)
             DispatchQueue.main.async { [weak self] in
                 guard let self else{return}
                 self.queryBusy=false
                 if self.phase != result {
                     let mark = result.celebrates(self.phase)
+                    // A parallel task ended and exposed an existing live task.
+                    // No new native running animation starts on this transition.
+                    if self.phase.active && result.active && result.row < self.phase.row {
+                        self.phase = result
+                        return
+                    }
                     self.clear()
                     self.phase=result
+                    self.playback.setWorking(result.active, at: self.now)
                     if mark, let target=self.target, self.busy?()==false, self.now>=self.mutedUntil,
                        PetTarget.lookup(Int(target.window))==target {
                         self.response.show(.crown,at:target.appKitFrame,completion:true)
@@ -204,12 +287,15 @@ struct CaptureDwell {
         clear()
     }
     private func clear() {
+        clearWork()
+        response.hide()
+    }
+    private func clearWork() {
         if lastIndex >= 0 {
             panel?.orderOut(nil)
             panel?.contentView?.layer?.contents=nil
             lastIndex = -1
         }
-        response.hide()
     }
     private func find() -> PetTarget? {
         if let target,let same=PetTarget.lookup(Int(target.window)),same.process==target.process {return same}
@@ -226,6 +312,10 @@ struct CaptureDwell {
     private func tick(){
         let t=now
         guard !suspended, t>=nextInput else {return}
+        let mouse = NSEvent.mouseLocation
+        let buttons = NSEvent.pressedMouseButtons
+        playback.pointer(inside: target?.appKitFrame.contains(mouse) == true,
+                         pressed: buttons & 1 != 0, at: t)
         // A slider change also invalidates a pending click or Option hold.
         // Drop the old panel before any new frame is drawn, including while muted.
         if let prior = target, !prior.matchesCurrentSize {
@@ -236,8 +326,11 @@ struct CaptureDwell {
             input = HoverGate()
             probeTime = 0
             mutedUntil = 0
+            playback.hover(false, at: t)
+            playback.reserve(.running, at: t)
         }
         guard t>=mutedUntil, busy?()==false else {
+            clearWork()
             dwell.interrupt(released: !(target?.appKitFrame.contains(NSEvent.mouseLocation) == true && NSEvent.modifierFlags.contains(.option)))
             return
         }
@@ -246,15 +339,27 @@ struct CaptureDwell {
             let current=find()
             if current != target {
                 if target != nil { dismissTouches?() }
+                if let prior = target, let current,
+                   current.window == prior.window, current.process == prior.process,
+                   current.frame.size == prior.frame.size {
+                    let distance = hypot(current.frame.minX - prior.frame.minX,
+                                         current.frame.minY - prior.frame.minY)
+                    // Layout rounding alone must not keep postponing a cast.
+                    if distance >= 4 { playback.reserve(.drag, at: t) }
+                } else {
+                    playback.hover(false, at: t)
+                    if current != nil { playback.reserve(.running, at: t) }
+                }
                 dwell=CaptureDwell();clear();target=current;input=HoverGate()
             }
             probeTime=t+(current==nil ? 1.25 : (phase.active ? 0.19:0.56))
         }
         guard let target else{return}
         let frame=target.appKitFrame
-        let mouse=NSEvent.mouseLocation
-        let part=frame.contains(mouse) ? target.response(at:CGPoint(x:mouse.x,y:target.frame.minY+frame.maxY-mouse.y)) : nil
-        let held = part != nil && NSEvent.pressedMouseButtons == 0 &&
+        let inside = frame.contains(mouse)
+        playback.pointer(inside: inside, pressed: buttons & 1 != 0, at: t)
+        let part=inside ? target.response(at:CGPoint(x:mouse.x,y:target.frame.minY+frame.maxY-mouse.y)) : nil
+        let held = part != nil && buttons == 0 &&
             NSEvent.modifierFlags.intersection([.command,.control,.shift,.option]) == .option
         let beginHold = held && dwell.ready
         if dwell.sample(held,now:t), PetTarget.lookup(Int(target.window)) == target,
@@ -273,23 +378,30 @@ struct CaptureDwell {
         }
         if let cue=input.sample(part,now:t) {
             clear()
-            if NSEvent.pressedMouseButtons==0 {response.show(cue,at:frame,pointer:mouse)}
+            if buttons == 0 {response.show(cue,at:frame,pointer:mouse)}
         }
-        if part != nil { if lastIndex>=0 {clear()};return }
-        if lastIndex<0 && phase.active {response.hide()}
-        guard phase.active, Date().timeIntervalSince1970-Double(phase.started)>2.55,
+        guard let elapsed = playback.elapsed(at: t),
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            if lastIndex>=0 {clear()}
+            clearWork()
             return
         }
         guard let strip else{return}
-        let index=strip.index(max(0,Date().timeIntervalSince1970-Double(phase.started)-2.55))
+        let index=strip.index(elapsed)
+        let deadline = t + strip.delay(after: index, at: elapsed)
+        defer {
+            // Retain the input polling bound, including during slow poses.
+            clock?.fireDate = Date(timeIntervalSinceNow: min(0.0625, max(0.002, deadline - now)))
+        }
         guard index != lastIndex else{return}
         if panel == nil {
             let p=PassThrough(contentRect:frame,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:true)
             p.isOpaque=false;p.backgroundColor = .clear;p.hasShadow=false
             p.ignoresMouseEvents=true;p.hidesOnDeactivate=false;p.isMovable=false
-            p.animationBehavior = .none;p.level = .floating
+            p.animationBehavior = .none
+            // The host can raise its floating window again without changing its
+            // bounds. Peer ordering would expose the resting arms over the cast.
+            // Stay exactly one level above the host, below the status/gesture UI.
+            p.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
             p.collectionBehavior=[.moveToActiveSpace,.stationary,.ignoresCycle,.fullScreenAuxiliary]
             p.contentView?.wantsLayer=true
             panel=p
@@ -298,11 +410,14 @@ struct CaptureDwell {
               let source=CGImageSourceCreateWithData(strip.frames[index].1 as CFData,nil),
               let image=CGImageSourceCreateImageAtIndex(source,0,nil) else{clear();return}
         CATransaction.begin();CATransaction.setDisableActions(true)
-        if lastIndex<0 {panel.setFrame(frame,display:false)}
+        if lastIndex<0 {
+            response.hide()
+            panel.setFrame(frame,display:false)
+        }
         layer.contents=image
         layer.contentsGravity = .resize
         CATransaction.commit()
-        if lastIndex<0 {panel.order(.above,relativeTo:Int(target.window))}
+        if lastIndex<0 {panel.orderFrontRegardless()}
         lastIndex=index
     }
 }

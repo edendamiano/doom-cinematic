@@ -126,7 +126,7 @@ import AppKit
 
     func show(_ cue: PetCue, on target: PetTarget) {
         guard !ending else { return }
-        scenes.block(cue.duration+0.15)
+        scenes.block(max(cue == .landing ? 2.4 : 0, cue.duration+0.15))
         ripple.show(cue, at: target.appKitFrame)
     }
 
