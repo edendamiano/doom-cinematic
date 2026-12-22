@@ -240,29 +240,46 @@ class Performance:
 
 
 def mantle(s, t, power, beat):
-    """Pleated upper cape. Its solid inner folds close over both resting hands."""
+    """One continuous cape from clasps to floor, with a travelling wave.
+
+    The native figure still breathes behind this layer. Keep the side panels
+    outside its full silhouette, even when the trailing corner is lifting.
+    """
     s.section = 'Casting mantle'
     for side in (-1, 1):
         rows = []
-        for j in range(41):
-            v = j / 40
-            spread = 1 - (1 - min(1, 4.7*v))**2
-            reach = 1.79 + .70*spread + .12*side + .14*v
-            reach += v*(.29*power + .085*sin(7*v - t + side))
+        for j in range(65):
+            v = j / 64
+            # A fitted shoulder, a straight fall past the elbow, then a flare.
+            spread = 1 - (1 - min(1, 5.1*v))**2
+            wave = sin(6.2*v - t + .83*side)
+            reach = 1.73 + .64*spread + .28*v + .36*v**3 + .074*side
+            reach += v*(.28*power + .09*wave) + .15*v*v*sin(t-2*v)*side
             row = []
-            for i in range(45):
-                u = i / 44
-                x = .24 + (reach-.24)*u
-                fold = 7*pi*u + v*(.7*sin(4*v+t) + .6*side*beat)
-                y = .88 + .68*v*v - .49*u**2 + (.11+.13*v)*cos(fold)
-                y += .044*sin(15*pi*u + 2*t*v)
-                z = 6.15 - .28*u**3 - 4.69*v + v*v*(.15*sin(fold)+.24*u)
+            for i in range(49):
+                u = i / 48
+                x = .19 + (reach-.19)*u
+                fold = 7*pi*u + v*(.88*sin(4*v+t) + .64*side*beat)
+                y = .88 + (.76+.48*power)*v*v - .48*u**2
+                y += (.095+.16*v)*cos(fold) + .033*sin(15*pi*u+2*t)*v
+                # Wind lifts the outer tips, not the fabric over the host.
+                # Keep hem depth in world coordinates as the cape opens.
+                corner = max(0., min(1., (x-2.49)*1.54))
+                lift = corner**2*(.33+.35*power+.145*wave)
+                # Let the inner hem rise behind each ankle. The original
+                # lower garment can move between the boots without a notch.
+                ankle = max(0., min(1., (1.92-x)/.84))
+                hem = .155+.25*ankle*ankle*(3-2*ankle)+lift
+                hem += (.070*sin(fold+.32)+.017*sin(3*fold))*(1-.68*ankle)
+                z = (1-v)*(6.15-.28*u**3) + v*hem
                 row.append((x*side, y, z))
             rows.append(row)
         s.grid(s.I, s.cloak, rows, False, False, True, rev=side<0)
-        edge = [r[-1] for r in rows]
-        s.tube(s.I, s.fold, edge, .035)
-        s.tube(s.I, s.trim, [(x-.052*side,y-.046,z) for x,y,z in edge], .010)
+        # Both seams are attached to the same mesh right through the corner.
+        edge = [r[-1] for r in rows] + rows[-1][-2::-1]
+        s.tube(s.I, s.fold, edge, .025)
+        s.tube(s.I, s.trim, [(x-.043*side,y-.034,z) for x,y,z in edge[:65]], .009)
+        s.tube(s.I, s.trim, [(x,y-.034,z+.046) for x,y,z in rows[-1]], .009)
 
 
 def render(directory, jobs):
@@ -288,35 +305,47 @@ def render(directory, jobs):
 
 
 def frame_for(plate):
-    """Join only at the belt, leaving the animated helmet and arms intact."""
+    """Leave the original belt and boots visible inside one continuous cape."""
     from PIL import Image
     import numpy as np
     from radiance import expose
     if plate.size != (384, 416) or plate.mode != 'RGBA':
         raise ValueError("Expected an RGBA render in the native 2x stage")
     frame = expose(plate)
+    # At the inner turn of the hem the native fabric reaches y=379.
+    # Back the last few antialiased pixels with cloth from the same fold.
+    # Taper inward at the ankle, away from the free-moving outer tips.
+    for left, right in ((115, 139), (243, 267)):
+        lining = frame.crop((left, 367, right, 374))
+        lining.putalpha(Image.fromarray(np.broadcast_to(
+            np.array([255]*5 + [190, 64], dtype='uint8')[:, None], (7, right-left))))
+        hem = frame.crop((left, 375, right, 382))
+        frame.paste(Image.alpha_composite(lining, hem), (left, 375))
     y, x = np.ogrid[:416, :384]
     def ramp(t):
         u = np.clip(t, 0., 1.)
         return u*u*(3.-2.*u)
     a = np.asarray(frame.getchannel('A'), dtype=float)
+    # A transparent light ribbon can leave a single undersampled pixel in
+    # opaque cloth. Repair enclosed pinholes only, never an edge or tear.
+    for left, right in ((86, 135), (248, 310)):
+        panel = a[245:380, left:right]
+        sealed = ((panel[2:, 1:-1] == 255) & (panel[:-2, 1:-1] == 255)
+                  & (panel[1:-1, 2:] == 255) & (panel[1:-1, :-2] == 255))
+        panel[1:-1, 1:-1][sealed] = 255
     # One continuous upper costume through the neck. The host owns the belt and feet.
-    dx = abs(x-192)
-    # The hands and their counterposes share the same sampled radiance pass.
-    # At centre, keep the belt/legs of the host; the flanks open into pleats.
-    inner = 1-ramp((dx-24-38*ramp((y-219)/70))/10)
-    belt = 1-ramp((y-197)/10)*inner
-    # Edge of the short over-cape. Its pointed drape follows the width
-    # of the cloth and blends into the lower native mantle in shadow.
-    seam = 313 - 44*ramp((dx-82)/65) + 4*np.sin(.14*x)
-    hem = 1-ramp((y-seam)/2.25)
-    # Keep light and fragments visible outside the cloth and below the hem.
+    # Recess the middle around the native belt and greaves. Keep both
+    # outer panels intact all the way down to their own rendered hem.
+    # The boots sit a pixel left of the belt centre on this 2x grid.
+    leg = ramp((y-219)/71)
+    dx = abs(x-(192-leg))
+    opening = 1-ramp((dx-24-30*leg)/(6-3*leg))
+    belt = 1-ramp((y-197)/10)*opening
     spark = ramp((np.asarray(frame.convert('RGB')).max(axis=2).astype(float)-54)/65)
-    trim = np.maximum(belt*hem, spark*(1-ramp((y-363)/31)))
     # Give the host exclusive ownership of boot materials while letting
     # a narrow arc of light travel in front of them.
-    trim *= 1 - .32*ramp((y-280)/12)*(1-ramp((dx-63)/6))
-    a *= trim
+    light = spark*(1-ramp((y-363)/31))*(1-.32*ramp((y-280)/12))
+    a *= np.maximum(belt, light)
     frame.putalpha(Image.fromarray(np.rint(a).astype('uint8')))
     return frame
 
@@ -337,6 +366,8 @@ def compile_pass(directory, output):
                 raise ValueError(f'{name}: unsealed visor')
             if a[155:245,98:134].min()<255 or a[145:222,238:300].min()<255:
                 raise ValueError(f'{name}: unsealed sleeve')
+            if a[245:380,86:135].min()<255 or a[245:380,248:310].min()<255:
+                raise ValueError(f'{name}: exposed native cape')
         buffer.extend(struct.pack('<II', ms, len(data)))
         buffer.extend(data)
     output.write_bytes(buffer)

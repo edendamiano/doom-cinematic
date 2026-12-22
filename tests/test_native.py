@@ -128,6 +128,10 @@ class NativePetTests(unittest.TestCase):
    for top,bottom,width in hood:
     self.assertEqual(alpha[top:bottom,192-width:192+width].min(),255,(name,top))
    visor.setdefault(name.split('-')[0],[]).append(rgba[53:99,171:213,:3].mean(axis=-1))
+   # The old short mantle exposed a second hem below the knees. Check
+   # the decoded flanks down to the ankle while keeping the boots clear.
+   for left,right in ((86,135),(248,310)):
+    self.assertEqual(alpha[245:380,left:right].min(),255,(name,left))
    self.assertLess(alpha[325:388,135:248].max(),200,name)
    for x,y,r,b in ((98,155,134,245),(238,145,300,222)):
     self.assertEqual(alpha[y:b,x:r].min(),255,name)
