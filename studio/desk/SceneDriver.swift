@@ -86,6 +86,7 @@ struct SpellStrip {
 struct CaptureDwell {
     private var since: Double?
     private var fired = false
+    var ready:Bool { since == nil && !fired }
     mutating func interrupt(released:Bool) {
         since=nil
         if released { fired=false }
@@ -94,7 +95,7 @@ struct CaptureDwell {
         guard held else { since=nil; fired=false; return false }
         guard !fired else { return false }
         guard let since else { self.since=now; return false }
-        guard now-since >= 0.46 else { return false }
+        guard now-since >= 0.5 else { return false }
         fired=true
         return true
     }
@@ -225,13 +226,21 @@ struct CaptureDwell {
         let part=frame.contains(mouse) ? target.response(at:CGPoint(x:mouse.x,y:target.frame.minY+frame.maxY-mouse.y)) : nil
         let held = part != nil && NSEvent.pressedMouseButtons == 0 &&
             NSEvent.modifierFlags.intersection([.command,.control,.shift,.option]) == .option
+        let beginHold = held && dwell.ready
         if dwell.sample(held,now:t), PetTarget.lookup(Int(target.window)) == target,
            NSWindow.windowNumber(at:mouse,belowWindowWithWindowNumber:0) == Int(target.window) {
             block(0.65)
             requestCapture?(target)
             return
         }
-        if held {clear();return}
+        if held {
+            nextInput=t
+            if beginHold {
+                clear()
+                response.show(.selection,at:frame)
+            }
+            return
+        }
         if let cue=input.sample(part,now:t) {
             clear()
             if NSEvent.pressedMouseButtons==0 {response.show(cue,at:frame,pointer:mouse)}

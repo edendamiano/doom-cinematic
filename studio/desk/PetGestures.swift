@@ -20,17 +20,16 @@ import Foundation
     private var dragged = false
     private var pending: DispatchWorkItem?
     private var revision: UInt64 = 0
-    private(set) var selecting = false
-    var starting: Bool { tracking && sequence.starting }
+    var pressedTarget: PetTarget? { tracking && !dragged ? target : nil }
+    var contact: CGPoint? { dragged ? nil : press }
     var tracking: Bool { press != nil }
-    var inProgress: Bool { target != nil || pending != nil || selecting }
+    var inProgress: Bool { target != nil || pending != nil }
 
     init(output: PetGestureOutput) { self.output = output }
 
     func cancel() {
         invalidate()
         clearTouches()
-        selecting = false
         output?.hideEffect()
     }
 
@@ -63,7 +62,6 @@ import Foundation
     /// A foreign click cancels any outstanding sequence without asking for
     /// that click's position. Only a confirmed pet window reaches point().
     func begin(window: Int, point: () -> CGPoint?, time: TimeInterval, interval: TimeInterval) {
-        guard !selecting else { return }
         guard let hit = output?.targetWindow(window), let p = point(), hit.contains(p) else {
             if inProgress { cancel() }
             return
@@ -100,23 +98,14 @@ import Foundation
         }
         guard current == target, let cue = current.response(at: point) else { cancel(); return }
         // A deliberate stationary hold has its own one-shot response. It
-        // never completes a double or triple, even at a slow system setting.
+        // never completes a timer shortcut, even at a slow system setting.
         if time.isFinite && time - beganAt >= Self.holdDuration {
             clearTouches()
             output?.show(.eclipse, on: current)
             return
         }
-        if sequence.end(at: point, time: time) == .selection {
-            clearTouches()
-            selecting = true
-            output?.show(.selection, on: current)
-            after(PetCue.selection.duration + 0.035) { session in
-                session.selecting = false
-                session.output?.hideEffect()
-                guard session.output?.targetWindow(window) == current else { return }
-                session.output?.perform(.selection, on: current)
-            }
-        } else if sequence.waiting {
+        _ = sequence.end(at: point, time: time)
+        if sequence.waiting {
             // The first visual response can start on release. Only committing
             // the double-click needs to wait for a possible third press.
             if sequence.firstRelease { output?.show(cue, on: current) }

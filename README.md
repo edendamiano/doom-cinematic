@@ -1,103 +1,140 @@
-# DOOM · Cinematic v1.2.0
+# DOOM · Cinematic
 
-绿袍轻轻起伏，Doom 在等下一件事。工作时他翻开魔典，接连施展七种法术。双哨兵守门时轮到你回应，白袍王座出现时可以查看结果。
+**不用切回聊天窗口，也能一眼看出任务跑到了哪一步。**
 
-按住 Doom 拖动，他会张开双手悬空飞行。横飞时肩膀前压，双脚向后收起，脚下法阵随身体倾斜。上升时掌心泛蓝，俯冲时变成金色。
+我做这个桌宠，是因为工作时总想知道两件事，任务还在跑吗，轮到我回复了吗？于是把毁灭博士放进客户端原来的桌宠浮窗，让他用动作回答。工作时连续施法，等回复时召出哨兵，待审阅时登上王座。
 
-![八向飞行演示](release/Doom-Flight.gif)
+日常操作也藏在动作里。拖动就飞，按下就亮盾，双击打开计时器。想截取眼前的页面，悬停按住 ⌥ Option 即可。后面三项由可选的 Mac 组件提供。
 
-[桌宠安装包](release/Doom.zip)  ·  [互动预览](index.html)  ·  [短片《碎冠》](release/Doom.mp4)  ·  [15 个 Blender 场景](release/Doom-Studio.zip)  ·  [构建指南](studio/STUDIO.md)
+[**下载桌宠 v1.2.1**](release/Doom.zip)　·　[Mac 快捷操作 v1.5.1](release/Doom-Mac.zip)　·　[短片《碎冠》](release/Doom.mp4)　·　[Blender 工程](release/Doom-Studio.zip)
 
-![绿袍空闲、工作施法、哨兵待命与白袍神君](release/Doom-States.png)
+![四个任务状态，从绿袍静候到白袍登座](release/Doom-States.png)
 
-## 原生桌宠
+## 看动作，认状态
 
-安装包包含 `pet.json` 和一张 1536 × 3536 的透明 WebP 动画图集。角色保持静音，使用客户端自带的桌宠交互。
+<table>
+<tr>
+<td width="48%" align="center"><img src="release/Doom.gif" width="288" alt="魔典起手，连续施展七种法术"></td>
+<td width="52%">
 
-| 触发时机 | 对应动作 |
+**为什么工作时一直施法？**
+
+动作之间一旦站定，就容易让人以为任务停了。于是把魔典、敕令、雷霆裁决、碎冠、蚀日、截雷和护盾接成约 20 秒的循环。空闲时才收手，让披风随呼吸轻动。
+
+**两种需要你看一眼的时刻**
+
+双哨兵只用来等回复，白袍王座只用来等审阅。失败时改用红色裂隙和幽影，避免和正常施法混淆。
+
+</td>
+</tr>
+<tr>
+<td width="48%">
+
+**拖动时，Doom 会飞。**
+
+横向拖动时身体前倾约 38°，双脚收向身后。往上飞时掌心泛蓝，下降时变成金色。披风和光尾随八个方向变化。装有 Mac 组件时，在角色身上松手会亮起落地光环。
+
+**停在他身边**
+
+唤醒时抬头，悬停时掌心显出符印。客户端触发追视时，兜帽旁的光点会跟随指针，分十六个方向。
+
+</td>
+<td width="52%" align="center"><img src="release/Doom-Flight.gif" width="410" alt="八向飞行和反向魔法尾迹"></td>
+</tr>
+</table>
+
+原生状态由客户端决定。若客户端提前切回站立，Mac 组件会根据最近一次主任务的运行状态接续施法。任务正常结束时会短暂亮起银冠。白袍王座仍需客户端发出待审阅提示。
+
+## 按一下，绿盾从指尖展开
+
+**Mac 快捷操作 · 截屏时不用点 Doom。** 把鼠标放到他身上，按住 **⌥ Option 约半秒**，看到十字光标就松开 Option，再拖选范围。这样不会因为点击桌宠而切走正在看的页面。按 Esc 取消。
+
+![按下绿盾、双击计时器、Option 悬停截屏、飞行、长按黑日和四个部位的单击效果](release/Doom-Mac.png)
+
+| 操作 | 反馈 |
 | --- | --- |
-| 空闲 | 绿袍站立，轻微呼吸和披风起伏 |
-| 工作 | 魔典、敕令、雷霆裁决、碎冠、蚀日、截雷、护盾连续衔接，约 20 秒一轮 |
-| 等你输入 | 两台哨兵升起，Doom 展开双臂 |
-| 任务完成、待审阅 | 白袍神君登座 |
-| 失败 | 红色裂隙和幽影 |
-| 悬停 | 原生掌心符印。安装 Mac 组件后，停留约 0.4 秒，掌心向指针送出一缕微光 |
-| 唤醒 | 抬头致意 |
-| 拖动 | 八向魔法飞行。双脚离地，掌中光芒在身后拉出尾迹 |
-| 追视 | 兜帽旁的光点随指针方向变化，共十六个方向 |
+| 悬停约 0.4 秒 | 掌心送出一缕微光。持续悬停只响应一次 |
+| 按下、松开 | 按下时绿盾从落点展开。松开时看部位，面具亮金冠、左臂引雷、胸甲或右手亮星轨、袍摆展开法阵 |
+| 原地按住至少 0.82 秒再松开 | 掌中黑日吸入碎片。拖动则收盾起飞 |
+| 双击 | 打开 Apple「时钟」的计时器页，保留已有计时。连续多点不执行系统操作 |
 
-原生图集由客户端选择状态。客户端可能在播放几轮后返回空闲。Mac 组件会在本地任务仍运行时接续手臂动作和法术，悬停与拖动期间暂时让出画面。若桌宠可见且暂无手势，任务正常结束时会闪过一次银白冠冕。双哨兵与白袍王座分别由客户端的等待和待审阅状态触发，持续时间由客户端决定。
+## 放大看施法，自己接招
 
-### 安装与检查
+[下载整个项目](https://github.com/edendamiano/doom-cinematic/archive/refs/heads/main.zip)，解压后打开 `index.html`，保留旁边的 `release/`。选「原生尺寸」可预览客户端图集。下面的招式和快捷键只在放大预览中使用。
 
-1. 解压 [Doom.zip](release/Doom.zip)，将整个 `doom-cinematic` 文件夹放在 `~/.codex/pets/` 下。设置过 `CODEX_HOME` 的用户请使用对应目录下的 `pets/`。已有同名目录时，先将旧版移出安装目录并保留。
-2. 在支持 v3 图集的桌面客户端中选择 **Doom · Cinematic**。若客户端仍显示旧图，切换一次桌宠或重新打开客户端。
+<table>
+<tr>
+<td width="50%">
 
-也可在本地仓库根目录运行以下命令。安装程序遇到同名且内容不同的目录会停止。像素检查需要 Pillow。
+**从角色身上起手**
+
+悬停约 0.4 秒抬眼，轻点面具颔首，点画面右侧的手截雷，点袍摆召唤哨兵，点躯干轮换法术。慢拖飞行，长按约 0.76 秒请求加冕。
+
+快划 ↑ 雷霆、↓ 魔典、← 护盾、→ 哨兵。画一整圈 ○ 触发蚀日引力。
+
+</td>
+<td width="50%">
+
+**五秒内接第二式**
+
+| 手势 | 连招 |
+| --- | --- |
+| ↓ → | 钢铁军团 |
+| ← ↑ | 逆转雷霆 |
+| ↑ ○ | 雷吞黑日 |
+| ○ ↓ | 禁书回响 |
+
+</td>
+</tr>
+</table>
+
+按 **R** 播放「君临」，从召唤哨兵到白袍登座。**Esc** 取消连招或预留动作，**空格** 暂停，**← →** 逐帧查看。动作栏能单独回放，也可以切换自动播放和慢放。长按加冕有 45 秒冷却，动作栏可随时回看。
+
+[![短片《碎冠》的四个镜头，面具、截雷、哨兵和王座](release/Doom.png)](release/Doom.mp4)
+
+**[《碎冠》](release/Doom.mp4)** 是一部 20 秒的独立三维短片。雷电被锁进碎石护盾，唤醒两台哨兵。雷声停下，白袍神君已坐在王座上。桌宠本身保持静音。
+
+在 [15 个 Blender 场景](release/Doom-Studio.zip)里，可以拆开看角色、披风、灯光和法阵是怎么配合的。飞行和施法都先在三维场景里完成，再渲染成桌宠需要的透明图集。
+
+## 安装与启停
+
+1. 解压 [Doom.zip](release/Doom.zip)，把整个 `doom-cinematic` 文件夹放进 `~/.codex/pets/`。自定义过 `CODEX_HOME` 时，使用对应的 `pets/`。升级前把同名旧版移到别处备份。
+2. 在支持 v3 图集的桌面客户端里，打开 **设置 → Mini & Pets**，刷新并选择 **Doom · Cinematic**。现在就能看任务状态、悬停和拖动。
+3. 想用绿盾、计时器和截屏，再装 **Mac 快捷操作**。它给同一个 Doom 加交互，桌面上仍然只有一个角色。
+
+### 可选的 Mac 组件
+
+[下载 Apple 芯片版](release/Doom-Mac.zip)，解压到 `~/Applications/`。需要 macOS 13 或更高版本。应用使用本地签名，未经 Apple 公证，也可[从源码构建](studio/desk/README.md#从源码构建)。
+
+在终端执行一次，之后就能随客户端启动和退出。
+
+```sh
+"$HOME/Applications/Doom 快捷操作.app/Contents/MacOS/DoomActions" --enable-follow
+```
+
+正常打开会保持运行或恢复。按住 Shift 重新打开可暂停。识别依据是浮窗布局，换其他桌宠前请先暂停。组件只在本机读取最近主任务的状态和时间，不读取聊天正文或截图。[隐私、兼容性与故障检查](studio/desk/README.md)
+
+<details>
+<summary>制作思路、源码和验证</summary>
+
+先在 Blender 里摆好骨骼、披风和光源，再把透明渲染缩到 192 × 208 像素。工作、空闲和提醒各用独立的动画行，客户端可以随时切换。原生安装包只有配置文件和一张 WebP 图集。
+
+[15 个 Blender 场景](release/Doom-Studio.zip) · [制作流程](studio/STUDIO.md) · [文件校验值](SHA256SUMS)
 
 ```sh
 python3 studio/verify.py release/Doom.zip --atlas
 python3 -m unittest discover
-python3 studio/verify.py release/Doom.zip --install
+bash tests/macos.sh
 ```
 
-## Mac 快捷操作 v1.5.0
+像素检查需要 Pillow。浏览器回归测试需要 Playwright 和 Chrome，可分别执行 `node tests/browser.cjs index.html`、`node tests/gestures.cjs index.html` 和 `node tests/desk.cjs index.html`。
 
-[下载 Apple 芯片版](release/Doom-Mac.zip) · [安装和源码构建](studio/desk/README.md)
+</details>
 
-需要 macOS 13 或更高版本。应用使用本地签名，未经过 Apple 公证。
+## 你想让 Doom 接下来做什么？
 
-桌面上只有客户端原来的 Doom。Mac 快捷操作给这个浮窗加上手势和光效，不占用菜单栏。启用自动跟随后，打开客户端即可使用，完全退出客户端时手势随之停止。关掉聊天窗口或者把客户端藏到后台，仍然可以使用桌宠。
+我希望他在忙的时候让进度看得见，闲下来时能安静陪着你。哪两个状态看起来容易混淆？还有哪个日常操作值得做成魔法？欢迎[留言提建议](https://github.com/edendamiano/doom-cinematic/issues/new)。如果遇到手势没反应，附上系统版本、客户端版本和触发步骤，方便复现。
 
-| 操作 | 效果 |
-| --- | --- |
-| 点兜帽或面具 | 两束绿光从披风扣升起，在头顶合成金冠 |
-| 点画面左侧的臂甲 | 蓝紫色闪电沿指节散成火星 |
-| 点胸甲或画面右侧的手掌 | 翡翠星轨从掌心升起 |
-| 点袍摆 | 脚边展开翡翠法阵 |
-| 原地按住约 0.8 秒再松手 | 掌中黑日吸入碎片，随后收回。保持按住不会连播 |
-| 双击 | 金色时轮展开，打开苹果「时钟」的计时器页 |
-| ⌥ Option ＋ 悬停 | 指针放在 Doom 身上，单独按住 Option 约半秒，不点击即可进入系统选区截屏，适合在其他应用里截图 |
-| 三击 | 若连击使客户端来到前台，会尝试先恢复原先的应用，再进入系统选区截屏。按 Esc 取消 |
-| 拖动后松开 | 原生图集负责飞行。松手落在角色区域内时，脚边展开短暂的落地光环。拖动会取消连击 |
+---
 
-悬停只响应一次，离开后再移入可再次触发。单击松手即有反馈。第二击会等到系统连击间隔结束，期间按下第三次就取消时钟。快捷操作只在已校准的官方浮窗上生效，同一布局下换成其他宠物也会响应。程序不会读取截图或记录点击。
-
-自动跟随只需在本机启用一次。手势运行时，重新打开「Doom 快捷操作」可以暂停，再打开一次即可恢复。也可以等下次启动客户端自动恢复。
-
-[八种手势图解](release/Doom-Mac.png) · [Mac 安装、自动启动和关闭方法](studio/desk/README.md)
-
-## 放大预览
-
-下载并解压整个项目，将 `release` 文件夹保留在 `index.html` 旁边，再用浏览器打开 `index.html`。单文件版 `Doom.html` 已内嵌短片。
-
-从角色身上起手。缓慢拖动可看八向魔法飞行，快速划动后松手可触发下列法术。这些施法手势用于放大预览。
-
-| 手势 | 施法 |
-| --- | --- |
-| 向上快划 | 雷霆裁决 |
-| 向下快划 | 秘法魔典 |
-| 向左快划 | 碎石护盾 |
-| 向右快划 | 召唤哨兵 |
-| 顺时针或逆时针画一整圈 | 蚀日引力 |
-
-- 轻点躯干轮换绿袍法术，快速连点会合并。施法中最多预留一个后续动作。按 Esc 取消预留。长按约 0.76 秒请求加冕，当前施法结束后再播放。白袍动作有 45 秒冷却，点选动作栏可随时回看。拖动时暂时切到飞行动作，松手后接着播放。
-- 指针在角色身上停留约 0.41 秒，会触发一次抬眼。短时间内反复经过不会连播抬眼。悬停最多推迟自动施法 6.5 秒。
-- 五秒内可连划两式，也可直接点下方箭头。↓ → 触发钢铁军团，← ↑ 触发逆转雷霆，↑ ○ 触发雷吞黑日，○ ↓ 触发禁书回响。
-- 按 R 播放「君临」，召唤哨兵、牵引黑日、登临王座。Esc 可中止。
-- 可单独点选任意动作。选择追视后移动指针。空格暂停或播放，左右方向键逐帧查看。
-- 选择「原生尺寸」可直接查看安装包中的动画图集，试拖飞行或点选对应状态。轻点换法术、长按加冕、慢放和逐帧控制属于放大预览。
-
-<p align="center"><img src="release/Doom.gif" width="288" alt="七式工作循环"></p>
-
-## 《碎冠》 · Crownfall
-
-雷电击中指尖。Doom 把它锁进碎石围成的盾里，用这股力量唤醒两台哨兵。幽影扑向碎冠的瞬间，雷声突然止住。白光退去，他已在王座上。
-
-这部 20 秒的独立三维短片采用 1440 × 612 画幅、24 fps 与立体声配乐。互动预览内可单独回看八个段落。短片保留了最初的镜头和造型。
-
-## Development
-
-The native archive has no executable code. Its v3 grid contains 77 occupied cells and 59 transparent cells, including four flight poses per direction and 16 poses for gaze tracking. The animated WebP updates the idle, work and notification rows on separate tracks. The browser viewer uses a separate high-resolution timeline. See [the studio guide](studio/STUDIO.md) for builds and [SHA256SUMS](SHA256SUMS) for digests. An optional offline Chromium regression test lives in `tests/browser.cjs` and accepts the viewer path as its first argument. It requires Playwright and Chrome. Run `node tests/gestures.cjs index.html` for swipe, circle, drag, queue and cancellation checks. Run `node tests/desk.cjs index.html` for casting, tap zones and the sovereign sequence.
-
-这是独立创作的非官方同人项目。MIT 许可仅适用于原创软件和技术文档。角色造型及相关标识归各自权利人所有。详见 [NOTICE.md](NOTICE.md)。
+独立同人作品。原创代码和文档采用 MIT 许可，第三方角色、造型和商标归各自权利人所有。[许可范围](NOTICE.md)

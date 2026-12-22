@@ -20,9 +20,11 @@ struct ClickTests {
         precondition(tap(1) == nil && tap(1.15) == nil && clicks.resolve() == .timer)
         precondition(tap(2) == nil && tap(2.12) == nil)
         begin(2.29)
-        precondition(clicks.resolve() == nil)
-        precondition(clicks.end(at: center, time: 2.33) == .selection)
-        precondition(clicks.resolve() == nil)
+        precondition(!clicks.waiting && clicks.resolve() == nil)
+        precondition(clicks.end(at: center, time: 2.33) == nil && clicks.waiting)
+        precondition(!clicks.firstRelease)
+        precondition(tap(2.45) == nil && clicks.waiting && !clicks.firstRelease)
+        precondition(clicks.resolve() == nil && !clicks.waiting)
         precondition(tap(4) == nil && tap(4.12) == nil)
         begin(4.3)
         clicks.cancel()
@@ -49,7 +51,7 @@ struct ClickTests {
         let justUnder = CGPoint(x: center.x + 3.9, y: center.y)
         precondition(clicks.end(at: justUnder, time: 10.94) == nil && clicks.resolve() == .pet)
 
-        // A third press that turns into a hold has no screenshot action.
+        // A third press that turns into a hold starts a fresh sequence.
         precondition(tap(11.9) == nil && tap(12.04) == nil)
         begin(12.18)
         precondition(clicks.end(at: center, time: 13.18) == nil && clicks.resolve() == .pet)
@@ -75,22 +77,29 @@ struct ClickTests {
         precondition(!clicks.firstRelease && abs(clicks.remainingDelay-0.275)<0.00001)
         begin(18.69)
         precondition(clicks.resolve() == nil)
-        precondition(clicks.end(at: center, time: 18.74) == .selection && clicks.remainingDelay == 0)
+        precondition(clicks.end(at: center, time: 18.74) == nil && clicks.waiting)
+        precondition(abs(clicks.remainingDelay - 0.425) < 0.00001)
+        precondition(clicks.resolve() == nil && !clicks.waiting)
+
+        // A quick series stays together until the timeout, including taps
+        // beyond the third. It can never resolve as a second double-click.
         for interval in [0.2, 0.35, 0.55, 0.85, 1.2] {
             for sample in 0...100 {
                 let hold = interval * (0.04 + 0.84 * Double(sample) / 100)
-                for i in 0..<3 {
+                for i in 0..<8 {
                     let t = 19 + Double(i) * interval * 0.93
                     clicks.begin(at: center, time: t, interval: interval)
                     let output = clicks.end(at: center, time: t+hold)
-                    precondition(output == (i == 2 ? .selection : nil))
+                    precondition(output == nil && clicks.waiting)
                     precondition(clicks.firstRelease == (i == 0))
-                    if i < 2 { precondition(abs(clicks.remainingDelay-(interval-hold+0.025)) < 0.00001) }
+                    precondition(abs(clicks.remainingDelay-(interval-hold+0.025)) < 0.00001)
                 }
-                precondition(clicks.resolve() == nil)
+                precondition(clicks.resolve() == nil && !clicks.waiting)
             }
         }
+        precondition(tap(30) == nil && tap(30.15) == nil)
+        precondition(clicks.resolve() == .timer && !clicks.waiting)
 
-        print("PASS · click, double, triple, drag threshold, hold, timeout, separation and stale release")
+        print("PASS · click, double, ignored multi-click, drag threshold, hold, timeout, separation and stale release")
     }
 }

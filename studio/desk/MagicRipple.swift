@@ -41,28 +41,7 @@ final class MagicRipple {
     let glint = CGColor(red: 0.99, green: 0.98, blue: 0.87, alpha: 1)
 
     func show(_ effect: PetCue, at frame: CGRect, pointer: CGPoint? = nil, completion: Bool = false) {
-        hide()
-        guard frame.minX.isFinite, frame.minY.isFinite,
-              frame.width.isFinite, frame.height.isFinite,
-              frame.width > 24, frame.height > 24, frame.width < 640, frame.height < 640,
-              let screen = NSScreen.screens.max(by: {
-                  overlapArea(frame, $0.frame) < overlapArea(frame, $1.frame)
-              }),
-              overlapArea(frame, screen.frame) > 0
-        else { return }
-
-        let scale = min(frame.width / 200, frame.height / 217)
-        let result = frame.insetBy(dx: -14 * scale, dy: -14 * scale).intersection(screen.frame)
-        let local = frame.offsetBy(dx: -result.minX, dy: -result.minY)
-        let overlay = panel ?? makePanel()
-        overlay.setFrame(result, display: false)
-
-        let view = NSView(frame: CGRect(origin: .zero, size: result.size))
-        view.wantsLayer = true
-        view.layer?.contentsScale = screen.backingScaleFactor
-        view.layer?.masksToBounds = true
-        overlay.contentView = view
-        guard let art = view.layer else { return }
+        guard let (overlay, art, local, scale) = canvas(over: frame, fringe: 14) else { return }
 
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let duration = reduce ? min(effect.duration, 0.32) : completion ? 3.1 : pointer != nil ? 0.96 : effect.duration
@@ -70,7 +49,7 @@ final class MagicRipple {
         CATransaction.setDisableActions(true)
         if let pointer {
             let palm=CGPoint(x:local.minX+142*scale,y:local.maxY-91*scale)
-            let tip=CGPoint(x:pointer.x-result.minX,y:pointer.y-result.minY+9*scale)
+            let tip=CGPoint(x:pointer.x-frame.minX+local.minX,y:pointer.y-frame.minY+local.minY+9*scale)
             let tint=effect.color
             if !reduce {
                 let path=CGMutablePath()
@@ -117,13 +96,56 @@ final class MagicRipple {
         case .selection: selection(art, local, scale, effect.color, duration, reduce)
         }
         }
-        // Soft onset for a touch that may still become a double or triple.
+        // Soft onset for a touch that may still become a double click.
         // The confirmed timer and the short selection brackets need no ramp.
         if !reduce && [.palm, .crown, .lightning, .seal].contains(effect) {
             art.add(keyframes("opacity", [0.08, 0.34, 1.0], [0, 0.43, 1], 0.155), forKey: "approach")
         }
         CATransaction.commit()
+        present(overlay, duration: duration)
+    }
 
+    /// An immediate shield around the official sprite, centred toward the press.
+    /// Give this cue its own instance so release can dismiss it independently.
+    func showShield(at frame: CGRect, pointer: CGPoint) {
+        guard pointer.x.isFinite, pointer.y.isFinite, frame.contains(pointer),
+              let (overlay, art, local, scale) = canvas(over: frame, fringe: 34) else { return }
+        let contact = CGPoint(x: pointer.x - frame.minX + local.minX,
+                              y: pointer.y - frame.minY + local.minY)
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let duration = reduce ? 0.27 : 0.46
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shield(art, local, scale, contact, duration, reduce)
+        CATransaction.commit()
+        present(overlay, duration: duration)
+    }
+
+    private func canvas(over frame: CGRect, fringe: CGFloat) -> (Overlay, CALayer, CGRect, CGFloat)? {
+        hide()
+        guard frame.minX.isFinite, frame.minY.isFinite,
+              frame.width.isFinite, frame.height.isFinite,
+              frame.width > 24, frame.height > 24, frame.width < 640, frame.height < 640,
+              let screen = NSScreen.screens.max(by: {
+                  overlapArea(frame, $0.frame) < overlapArea(frame, $1.frame)
+              }),
+              overlapArea(frame, screen.frame) > 0 else { return nil }
+
+        let scale = min(frame.width / 200, frame.height / 217)
+        let region = frame.insetBy(dx: -fringe * scale, dy: -fringe * scale).intersection(screen.frame)
+        let local = frame.offsetBy(dx: -region.minX, dy: -region.minY)
+        let overlay = panel ?? makePanel()
+        overlay.setFrame(region, display: false)
+        let view = NSView(frame: CGRect(origin: .zero, size: region.size))
+        view.wantsLayer = true
+        view.layer?.contentsScale = screen.backingScaleFactor
+        view.layer?.masksToBounds = true
+        overlay.contentView = view
+        guard let art = view.layer else { return nil }
+        return (overlay, art, local, scale)
+    }
+
+    private func present(_ overlay: Overlay, duration: TimeInterval) {
         overlay.displayIfNeeded()
         overlay.orderFrontRegardless()
         CATransaction.flush()
@@ -139,6 +161,7 @@ final class MagicRipple {
         panel.orderOut(nil)
         panel.contentView?.layer?.removeAllAnimations()
         panel.contentView?.layer?.sublayers?.forEach { $0.removeFromSuperlayer() }
+        panel.contentView?.layer?.mask = nil
     }
 
     private func overlapArea(_ a: CGRect, _ b: CGRect) -> CGFloat {
@@ -161,6 +184,151 @@ final class MagicRipple {
         view.isReleasedWhenClosed = false
         panel = view
         return view
+    }
+
+    private func shield(_ art: CALayer, _ rect: CGRect, _ s: CGFloat, _ contact: CGPoint,
+                        _ duration: TimeInterval, _ reduce: Bool) {
+        let emerald = CGColor(red: 0.19, green: 0.94, blue: 0.48, alpha: 1)
+        let jade = CGColor(red: 0.38, green: 1, blue: 0.68, alpha: 1)
+        let mint = CGColor(red: 0.78, green: 1, blue: 0.88, alpha: 1)
+        let center = CGPoint(x: rect.midX + 0.18 * (contact.x - rect.midX),
+                             y: rect.midY + 0.12 * (contact.y - rect.midY))
+
+        // Keep the silver mask readable even when the press lands on it.
+        let face = CGRect(x: rect.midX - 24*s, y: rect.maxY - 61*s, width: 48*s, height: 42*s)
+        let cutout = CGMutablePath()
+        cutout.addRect(art.bounds)
+        cutout.addEllipse(in: face)
+        let mask = CAShapeLayer()
+        mask.frame = art.bounds
+        mask.path = cutout
+        mask.fillRule = .evenOdd
+        mask.contentsScale = art.contentsScale
+        art.mask = mask
+
+        // Anchor a gentle expansion at the biased centre so the shell follows the touch.
+        let shell = CALayer()
+        shell.bounds = art.bounds
+        shell.anchorPoint = CGPoint(x: center.x / art.bounds.width, y: center.y / art.bounds.height)
+        shell.position = center
+        shell.contentsScale = art.contentsScale
+        art.addSublayer(shell)
+
+        func rim(_ angle: CGFloat, _ inset: CGFloat = 0) -> CGPoint {
+            let height = sin(angle)
+            let peak = max(0, height)
+            return offset(center, (98-inset)*s*cos(angle)*(0.94 + 0.12*height),
+                          s*((102-inset)*height + 11*peak*peak*peak))
+        }
+        func arc(_ path: CGMutablePath, _ from: CGFloat, _ to: CGFloat, _ inset: CGFloat = 0) {
+            path.move(to: rim(from, inset))
+            for step in 1...24 {
+                path.addLine(to: rim(from + (to-from)*CGFloat(step)/24, inset))
+            }
+        }
+        func stroke(_ path: CGPath, _ color: CGColor, width: CGFloat, alpha: Float,
+                    glowRadius: CGFloat = 0) {
+            let line = CAShapeLayer()
+            line.frame = shell.bounds
+            line.contentsScale = shell.contentsScale
+            line.path = path
+            line.fillColor = nil
+            line.strokeColor = color
+            line.lineWidth = width*s
+            line.lineCap = .round
+            line.lineJoin = .round
+            line.opacity = alpha
+            if glowRadius > 0 {
+                line.shadowPath = path.copy(strokingWithWidth: width*s, lineCap: .round,
+                                           lineJoin: .round, miterLimit: 1)
+                line.shadowColor = color
+                line.shadowRadius = glowRadius*s
+                line.shadowOpacity = 0.88
+                line.shadowOffset = .zero
+            }
+            shell.addSublayer(line)
+        }
+
+        let edge = CGMutablePath(), inner = CGMutablePath(), glints = CGMutablePath()
+        let sectors: [(CGFloat, CGFloat)] = [(-1.35, -0.36), (-0.27, 0.78), (0.89, 2.25),
+                                             (2.36, 3.41), (3.50, 4.49), (4.61, 4.81)]
+        for (start, end) in sectors {
+            arc(edge, start, end)
+            let middle = (start + end)/2
+            arc(glints, middle-0.12, middle+0.12)
+            if !reduce { arc(inner, start+0.04, end-0.04, 9) }
+        }
+
+        if !reduce {
+            // A narrow translucent band catches the light along the shell's flanks.
+            let glass = CGMutablePath()
+            for (start, end) in sectors {
+                for step in 0...24 {
+                    let t = CGFloat(step)/24
+                    let p = rim(start+(end-start)*t, 2)
+                    if step == 0 { glass.move(to: p) } else { glass.addLine(to: p) }
+                }
+                for step in 0...24 {
+                    let t = CGFloat(step)/24
+                    glass.addLine(to: rim(end-(end-start)*t, 4 + 12*sin(.pi*t)))
+                }
+                glass.closeSubpath()
+            }
+            let membrane = CAShapeLayer()
+            membrane.frame = shell.bounds
+            membrane.contentsScale = shell.contentsScale
+            membrane.path = glass
+            membrane.fillColor = emerald.copy(alpha: 0.19)
+            shell.addSublayer(membrane)
+            stroke(inner, jade, width: 0.78, alpha: 0.60)
+        }
+
+        stroke(edge, emerald, width: 4.0, alpha: 0.42, glowRadius: 5.8)
+        stroke(edge, jade, width: 1.55, alpha: 0.96, glowRadius: 1.7)
+        stroke(glints, mint, width: 0.94, alpha: 0.90)
+
+        // Hand-cut lozenges and split branches sit between the curved bands.
+        let runes = CGMutablePath()
+        let angles: [CGFloat] = reduce ? [-0.22, 1.57, 3.37] : [-1.05, -0.22, 0.54, 1.57, 2.60, 3.37, 4.18]
+        for (index, angle) in angles.enumerated() {
+            let tooth = rim(angle, 7)
+            let c = cos(angle), v = sin(angle)
+            func p(_ tangent: CGFloat, _ radial: CGFloat) -> CGPoint {
+                offset(tooth, s*(-v*tangent+c*radial), s*(c*tangent+v*radial))
+            }
+            runes.addLines(between: [p(0, 5.5), p(3.1, 0), p(0, -5.5), p(-3.1, 0), p(0, 5.5)])
+            if !reduce && index.isMultiple(of: 2) {
+                for side: CGFloat in [-1, 1] {
+                    runes.addLines(between: [p(5.6*side, 2.1), p(7.7*side, 0), p(5.6*side, -2.1)])
+                }
+            }
+        }
+        stroke(runes, mint, width: 0.92, alpha: 0.96, glowRadius: 2.5)
+
+        var pulse: [CAAnimation] = [keyframes("opacity", [0.76, 1.0, 0.84, 0], [0, 0.14, 0.43, 1], duration)]
+        if !reduce {
+            pulse.append(keyframes("transform.scale", [0.935, 1.006, 1.041], [0, 0.36, 1], duration))
+        }
+        play(pulse, on: shell, duration: duration)
+
+        if !reduce {
+            let shock = CALayer()
+            shock.contentsScale = art.contentsScale
+            shock.bounds = CGRect(x: 0, y: 0, width: 42*s, height: 42*s)
+            shock.position = contact
+            art.addSublayer(shock)
+            let core = CGPoint(x: shock.bounds.midX, y: shock.bounds.midY)
+            let wave = CGMutablePath()
+            for index in 0..<3 {
+                let start = CGFloat(index) * 2 * .pi / 3 + 0.17
+                wave.move(to: offset(core, 15*s*cos(start), 15*s*sin(start)))
+                wave.addArc(center: core, radius: 15*s, startAngle: start,
+                            endAngle: start + 1.56, clockwise: false)
+            }
+            trace(shock, along: wave, color: mint, width: 0.92*s, duration: 0.205, moving: false)
+            shock.add(keyframes("transform.scale", [0.32, 1.08, 1.42], [0, 0.53, 1], 0.205), forKey: "touch")
+            sparkle(art, at: contact, along: nil, size: 2.7*s, color: jade, duration: 0.18)
+        }
     }
 
     private func pet(_ art: CALayer, _ rect: CGRect, _ s: CGFloat, _ color: CGColor,

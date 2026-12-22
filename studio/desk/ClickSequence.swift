@@ -3,7 +3,7 @@ import Foundation
 /// A press tentatively extends a sequence. Only the release commits it.
 /// The caller cancels as soon as any drag sample reaches the drag threshold.
 struct ClickSequence {
-    enum Action: Equatable { case pet, timer, selection }
+    enum Action: Equatable { case pet, timer }
 
     private struct Press {
         let point: CGPoint
@@ -23,7 +23,6 @@ struct ClickSequence {
     private var count = 0
     private var previous: CompletedClick?
     private var down: Press?
-    var starting: Bool { down != nil && count == 0 }
     var waiting: Bool { down == nil && count > 0 }
     var firstRelease: Bool { waiting && count == 1 }
 
@@ -59,16 +58,12 @@ struct ClickSequence {
         down = nil
         previous = CompletedClick(point: point, began: press.began, ended: time, interval: press.interval)
         count += 1
-        if count == 3 {
-            cancel()
-            return .selection
-        }
         return nil
     }
 
     mutating func resolve() -> Action? {
         guard waiting else { return nil }
-        let action: Action = count == 2 ? .timer : .pet
+        let action: Action? = count == 2 ? .timer : (count == 1 ? .pet : nil)
         cancel()
         return action
     }

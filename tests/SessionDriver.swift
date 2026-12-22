@@ -113,7 +113,10 @@ struct SessionDriver {
         pump(0.33)
         guard owned(worker).first?.processIdentifier == original else { throw Failure("agent restart toggled worker") }
         try open(app)
-        try wait("pause via reopen") { owned(worker).isEmpty }
+        pump(0.25)
+        guard owned(worker).first?.processIdentifier == original else { throw Failure("reopen stopped shortcuts") }
+        SessionPause.pause(roster.sessionKeys)
+        try stop(worker)
         if !SessionPause.applies(to: roster.sessionKeys) { throw Failure("manual pause not shared") }
         try open(host)
         pump(1.28)
@@ -143,8 +146,9 @@ struct SessionDriver {
         try startFollower()
         try wait("client already open at login") { owned(worker).count==1 }
         pump(1.15)
-        try open(app)
-        try wait("pause immediately before client quit") { owned(worker).isEmpty }
+        roster.observe(owned(live))
+        SessionPause.pause(roster.sessionKeys)
+        try stop(worker)
         try stop(live)
         pump(0.32)
         try open(host)

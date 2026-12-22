@@ -22,7 +22,7 @@ import Foundation
     func hideEffect() { visible = nil }
     func perform(_ action: ClickSequence.Action, on target: PetTarget) {
         precondition(target == active, "stale window")
-        if action == .selection { precondition(visible == nil, "selection would include a decoration") }
+        precondition(action == .timer, "unexpected system action")
         commands.append(action)
     }
 
@@ -59,7 +59,7 @@ import Foundation
         precondition(commands.isEmpty && !gestures.inProgress)
         fresh()
         // A hold on the third press cancels the queued timer and may
-        // release only one eclipse. It cannot enter the area selector.
+        // release only one eclipse.
         tap(); tap()
         clock += 0.06
         gestures.begin(window: 81, point: { self.anchor }, time: clock, interval: 1.15)
@@ -77,12 +77,19 @@ import Foundation
         precondition(commands.isEmpty)
         advance(0.34)
         precondition(effects == [.palm,.timer] && commands == [.timer] && !gestures.inProgress)
-        fresh()
-        tap(); tap(); tap()
-        precondition(gestures.selecting && effects == [.palm,.selection] && commands.isEmpty)
-        tap() // Ignore accidental extra click while entering area selection.
-        advance(0.41)
-        precondition(commands == [.selection] && !gestures.selecting && !gestures.inProgress)
+        for count in [3, 4, 8] {
+            fresh()
+            tap(); tap()
+            advance(0.03)
+            precondition(effects == [.palm] && commands.isEmpty)
+            for _ in 2..<count { tap() }
+            precondition(gestures.inProgress && effects == [.palm] && commands.isEmpty)
+            advance(0.31)
+            precondition(effects == [.palm] && commands.isEmpty && !gestures.inProgress)
+        }
+        tap(); tap()
+        advance(0.34)
+        precondition(effects == [.palm,.palm,.timer] && commands == [.timer] && !gestures.inProgress)
         fresh()
         tap(); tap()
         clock += 0.06
@@ -103,10 +110,10 @@ import Foundation
         advance(0.3)
         precondition(commands.isEmpty && effects == [.palm])
         fresh()
-        tap(); tap(); tap()
+        tap(); tap()
         active = PetTarget(window: 81, process: 43, frame: original.frame)
         advance(0.4)
-        precondition(commands.isEmpty && !gestures.selecting)
+        precondition(commands.isEmpty && effects == [.palm] && !gestures.inProgress)
         fresh()
         tap(); tap()
         active = PetTarget(window: 81, process: 42, frame: original.frame.offsetBy(dx: 5,dy: 0))
@@ -119,11 +126,6 @@ import Foundation
         advance(0.31)
         precondition(effects.last == .timer && commands.isEmpty && !gestures.inProgress)
         fresh()
-        interrupted = .selection
-        tap(); tap(); tap()
-        advance(0.4)
-        precondition(commands.isEmpty && !gestures.inProgress && !gestures.selecting)
-        fresh()
         for i in 0..<300 {
             tap(); tap()
             if i.isMultiple(of: 3) { tap() }
@@ -132,7 +134,7 @@ import Foundation
         tap()
         advance(0.41)
         precondition(commands.isEmpty && !gestures.inProgress)
-        print("PASS · four immediate cues, one-shot hold, exclusive commands, foreign window privacy, drag, sleep, stale PID, move, 300 cancellations")
+        print("PASS · four immediate cues, one-shot hold, double-click timer, ignored multi-click, foreign window privacy, drag, sleep, stale PID, move, 300 cancellations")
     }
 
     static func main() { PetGesturesTests().test() }

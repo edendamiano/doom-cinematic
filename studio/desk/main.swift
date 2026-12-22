@@ -9,22 +9,7 @@ import AppKit
     private var suspendTokens: [NSObjectProtocol] = []
     private lazy var gestures = PetGestures(output: self)
     private var capture: Process?
-    private var lastOutside: NSRunningApplication?
-    private var enteredClient = -Double.infinity
-    private var origin: NSRunningApplication?
-    private var restoring = false
-    private var restoreID = 0
-    private func recordFront(_ app: NSRunningApplication) {
-        if sameClient(app.processIdentifier) {
-            enteredClient = ProcessInfo.processInfo.systemUptime
-        } else if app.activationPolicy == .regular {
-            if !restoring && gestures.inProgress && origin?.processIdentifier != app.processIdentifier {
-                gestures.cancel()
-                origin=nil
-            }
-            lastOutside = app
-        }
-    }
+    private let shield = MagicRipple()
     private let ripple = MagicRipple()
     private let scenes = SceneDriver()
     private var started = ProcessInfo.processInfo.systemUptime
@@ -51,14 +36,9 @@ import AppKit
             })
         }
         #if !DOOM_SESSION_FIXTURE
-        if let app=NSWorkspace.shared.frontmostApplication, !sameClient(app.processIdentifier) { lastOutside=app }
-        suspendTokens.append(center.addObserver(forName:NSWorkspace.didActivateApplicationNotification,object:nil,queue:.main){ [weak self] note in
-            guard let app=note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else{return}
-            MainActor.assumeIsolated { self?.recordFront(app) }
-        })
         scenes.requestCapture = { [weak self] target in
-            guard let self, self.sameClient(target.process), !self.gestures.inProgress, !self.restoring else{return}
-            self.ripple.hide()
+            guard let self, self.sameClient(target.process), !self.gestures.inProgress else{return}
+            self.hideEffect()
             self.selectArea()
         }
         observer = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) {
@@ -67,7 +47,7 @@ import AppKit
         if observer == nil { finish(); return }
         scenes.start { [weak self] in
             guard let self else {return true}
-            return self.ending || self.restoring || self.capture != nil || self.gestures.inProgress
+            return self.ending || self.capture != nil || self.gestures.inProgress
         }
         #endif
     }
@@ -89,10 +69,6 @@ import AppKit
     }
 
     private func cancelInteraction() {
-        restoreID += 1
-        restoring=false
-        origin=nil
-        lastOutside=nil
         gestures.cancel()
         // Never leave our interactive selector waiting after the app exits.
         // This is only the Process we started, never another system screenshot.
@@ -104,9 +80,10 @@ import AppKit
         !ending && presence.snapshot().ids.contains(pid)
     }
 
-    /// Reopen the same small helper to stop it without a permanent status icon.
+    /// A normal reopen never silently disables gestures. Shift-reopen is explicit.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !ending && ProcessInfo.processInfo.systemUptime - started > 1 {
+        if !ending && ProcessInfo.processInfo.systemUptime - started > 1 &&
+            NSEvent.modifierFlags.intersection([.command,.control,.option,.shift]) == .shift {
             SessionPause.pause(presence.snapshot().sessionKeys)
             finish()
         }
@@ -115,15 +92,6 @@ import AppKit
 
     private func receive(_ event: NSEvent) {
         guard !ending, capture == nil else { return }
-        if restoring || gestures.selecting {
-            if event.type == .leftMouseDown {
-                restoreID += 1
-                restoring=false
-                gestures.cancel()
-                origin=nil
-            }
-            return
-        }
         if event.type != .leftMouseDown && !gestures.tracking { return }
         guard event.modifierFlags.intersection([.control, .option, .command, .shift]).isEmpty else {
             if gestures.inProgress { gestures.cancel() }
@@ -133,16 +101,16 @@ import AppKit
         case .leftMouseDown:
             gestures.begin(window: event.windowNumber, point: { event.cgEvent?.location },
                            time: event.timestamp, interval: NSEvent.doubleClickInterval)
-            if gestures.starting {
-                let front=NSWorkspace.shared.frontmostApplication
-                if let front, sameClient(front.processIdentifier) {
-                    origin = abs(event.timestamp-enteredClient)<0.09 ? lastOutside:nil
-                } else { origin=front }
+            if let target=gestures.pressedTarget, let point=gestures.contact {
+                scenes.block(0.7)
+                let frame=target.appKitFrame
+                let hit=CGPoint(x:point.x,y:frame.maxY-(point.y-target.frame.minY))
+                shield.showShield(at:frame,pointer:hit)
             }
-            if gestures.tracking { scenes.block(0.7) }
         case .leftMouseDragged:
             guard let p = event.cgEvent?.location else { gestures.cancel(); return }
             gestures.move(to: p)
+            if gestures.pressedTarget == nil { shield.hide() }
         case .leftMouseUp:
             guard let p = event.cgEvent?.location else { gestures.cancel(); return }
             gestures.end(window: event.windowNumber, at: p, time: event.timestamp)
@@ -160,12 +128,11 @@ import AppKit
         ripple.show(cue, at: target.appKitFrame)
     }
 
-    func hideEffect() { ripple.hide() }
+    func hideEffect() { shield.hide(); ripple.hide() }
 
     func perform(_ action: ClickSequence.Action, on target: PetTarget) {
         guard sameClient(target.process), capture == nil else { return }
         switch action {
-        case .selection: captureOriginal(target)
         case .timer: openTimer()
         case .pet: break
         }
@@ -178,34 +145,6 @@ import AppKit
            workspace.urlForApplication(toOpen: url)?.standardizedFileURL.path == clock.path,
            workspace.open(url) { return }
         workspace.openApplication(at: clock, configuration: .init())
-    }
-
-    private func captureOriginal(_ target:PetTarget) {
-        let previous=origin
-        origin=nil
-        guard let previous, previous.activationPolicy == .regular, !previous.isTerminated,
-              let front=NSWorkspace.shared.frontmostApplication, front.processIdentifier==target.process
-        else { selectArea();return }
-        guard previous.activate(options:[]) else { NSSound.beep();return }
-        restoring=true
-        restoreID += 1
-        let id=restoreID
-        var steady=0
-        func waitForFront(_ step:Int) {
-            guard id == restoreID, !ending else{return}
-            guard sameClient(target.process), step<28, !previous.isTerminated else {restoring=false;NSSound.beep();return}
-            steady = previous.isActive ? steady + 1 : 0
-            if steady>=5 {
-                restoring=false
-                selectArea()
-            } else if let current=NSWorkspace.shared.frontmostApplication,
-                      current.processIdentifier != target.process && !previous.isActive {
-                restoring=false
-            } else {
-                DispatchQueue.main.asyncAfter(deadline:.now()+0.05) {waitForFront(step+1)}
-            }
-        }
-        waitForFront(0)
     }
 
     private func selectArea() {
