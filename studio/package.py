@@ -16,7 +16,7 @@ def mac_gif(rig):
  import io,struct
  data=rig.read_bytes()
  if struct.unpack_from('<8sII',data)!=(b'DOOMRIG4',14,40):raise ValueError('Unexpected work animation')
- seq=[2,7,6,10,5,11,1,13,3,9,0,8,4,12]
+ seq=[1,11,2,10,6,12,0,8,3,9,4,7,5,13]
  offset=16
  frames=[]
  for name,ms in performance():

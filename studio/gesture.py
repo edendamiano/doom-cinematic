@@ -168,8 +168,8 @@ def create(name,u,*,sleeves=None):
  g=T(0,0,rise)@Z(yaw);lower=g@T(0,0,duck)
  chest=lower@T(0,0,3.82)@Z(twist)@X(lean)@T(0,0,-3.82+.031*beat)
  if sleeves:
-  # Register the working skeleton to the native belt. Keep the head, feet,
-  # skirt and hem exclusively in the host's breathing animation.
+  # Align the working skeleton to the native belt. The upper costume
+  # moves as one, leaving the original skirt, hem and boots in view.
   chest=sleeves.torso(s,t,power,beat)
   s.torso(chest,t)
  else:

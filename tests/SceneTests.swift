@@ -11,6 +11,16 @@ import SQLite3
 
  static func spellOrdering() {
     var openers = Set<Int>()
+    var openingCycles = Set<[Int]>()
+    var transitions = 0
+    var similarNeighbors = 0
+    var similarBoundaries = 0
+    var similarTriples = 0
+    var rounds = 0
+    var sharedPairs = 0
+    let stance = [0, 1, 2, 1, 2, 1, 2]
+    func pair(_ a: Int, _ b: Int) -> Int { min(a, b) * 7 + max(a, b) }
+    func pairs(_ round: [Int]) -> Set<Int> { Set(zip(round, round.dropFirst()).map { pair($0.0, $0.1) }) }
     for seed in 1...128 {
         var random = SeededRandom(state: UInt64(seed))
         var order = SpellOrder()
@@ -20,6 +30,7 @@ import SQLite3
             let sequence = (0..<14).map { _ in order.next(using: &random) }
             if cycle == 0 {
                 openers.insert(sequence[0])
+                openingCycles.insert(sequence)
                 startsFromB = sequence[0] >= 7
             }
             precondition(Set(sequence) == Set(0..<14))
@@ -27,10 +38,24 @@ import SQLite3
             let first = Array(spells.prefix(7))
             let second = Array(spells.suffix(7))
             precondition(Set(first).count == 7 && Set(second).count == 7 && first != second)
+            rounds += 1
+            sharedPairs += pairs(first).intersection(pairs(second)).count
             for (index, variant) in sequence.enumerated() {
                 precondition((variant >= 7) == (index.isMultiple(of: 2) == startsFromB))
-                precondition(!recent.suffix(3).contains(spells[index]))
-                recent.append(spells[index])
+                let cast = spells[index]
+                precondition(!recent.suffix(3).contains(cast))
+                if let previous = recent.last {
+                    transitions += 1
+                    if [pair(0, 3), pair(2, 5)].contains(pair(previous, cast)) {
+                        similarNeighbors += 1
+                        if index.isMultiple(of: 7) { similarBoundaries += 1 }
+                    }
+                    if recent.count >= 2, stance[cast] != 0, stance[cast] == stance[previous],
+                       stance[cast] == stance[recent[recent.count - 2]] {
+                        similarTriples += 1
+                    }
+                }
+                recent.append(cast)
             }
         }
         // A task may start between any two casts. Pick either entry pose and
@@ -45,6 +70,14 @@ import SQLite3
     }
     precondition(Set(openers.map { $0 % 7 }).count == 7)
     precondition(Set(openers.map { $0 / 7 }).count == 2)
+    precondition(openingCycles.count >= 100)
+    precondition(similarNeighbors * 50 < transitions)
+    precondition(similarBoundaries * 300 < transitions)
+    precondition(similarTriples * 40 < transitions)
+    precondition(sharedPairs * 10 < rounds * 31)
+    print("Measured", transitions, "transitions in", rounds, "cycles ·", similarNeighbors,
+          "similar neighbors,", similarBoundaries, "at boundaries,", similarTriples,
+          "same-stance triples,", sharedPairs, "shared pairs")
  }
 
  static func spellTiming(_ strip: SpellStrip) {

@@ -71,7 +71,11 @@ class NativePetTests(unittest.TestCase):
   self.assertEqual(list(TRACKS),[*SPELLS,*(k+'2' for k in SPELLS)])
   self.assertEqual(len(list(working())),14*40)
   self.assertTrue(all(48<=t<=110 for _,t in working()))
+  durations=dict(working())
   for key in TRACKS:
+   ticks=[durations[f'{key}-{i:02}'] for i in range(FRAMES)]
+   self.assertEqual(sum(ticks),TRACKS[key][0],key)
+   self.assertGreater(max(ticks)-min(ticks),12,key)
    # The next clip supplies the endpoint, with the same tangent.
    end=Performance(key,1)
    eps=1.e-6
@@ -94,8 +98,8 @@ class NativePetTests(unittest.TestCase):
                for i in range(10,31)]
     self.assertGreater(sum(distances)/len(distances),.45,(key,hand))
  def test_working_costume(self):
-  # Reject both regressions: a second face over the native hood and a
-  # motionless pair of hands under a moving spell.
+  # Cover the face, hood and arms in every possible underlying gaze.
+  # Reject a static mask or motionless hands under moving effects.
   from studio.desk import spells
   import struct
   try:
@@ -106,6 +110,12 @@ class NativePetTests(unittest.TestCase):
   self.assertEqual(struct.unpack_from('<8sII',data),(b'DOOMRIG4',14,40))
   offset=16
   detail={}
+  visor={}
+  # Half-widths of the underlying silhouette in successive horizontal bands.
+  # Includes the raised chin and both extreme native gaze directions.
+  hood=((27,30,13),(30,35,24),(35,40,30),(40,45,37),(45,50,40),(50,55,43),
+        (55,60,45),(60,70,46),(70,75,48),(75,80,51),(80,85,54),(85,106,56),
+        (106,116,53),(116,124,50),(124,131,44))
   for name,expected in spells.working():
    duration,n=struct.unpack_from('<II',data,offset)
    offset+=8
@@ -115,7 +125,9 @@ class NativePetTests(unittest.TestCase):
     rgba=np.asarray(image.convert('RGBA'))
    offset+=n
    alpha=rgba[:,:,3]
-   self.assertFalse(alpha[45:103,162:222].any(),name)
+   for top,bottom,width in hood:
+    self.assertEqual(alpha[top:bottom,192-width:192+width].min(),255,(name,top))
+   visor.setdefault(name.split('-')[0],[]).append(rgba[53:99,171:213,:3].mean(axis=-1))
    self.assertLess(alpha[325:388,135:248].max(),200,name)
    for x,y,r,b in ((98,155,134,245),(238,145,300,222)):
     self.assertEqual(alpha[y:b,x:r].min(),255,name)
@@ -127,6 +139,9 @@ class NativePetTests(unittest.TestCase):
     steel=(lum>52)&(lum<201)&(np.ptp(rgb,axis=-1)<32)
     detail.setdefault((name.split('-')[0],x),[]).append(steel)
   self.assertEqual(offset,len(data))
+  self.assertEqual(len(visor),14)
+  for key,poses in visor.items():
+   self.assertGreater(np.std(poses,axis=0).mean(),10,key)
   self.assertEqual(len(detail),28)
   for key, poses in detail.items():
    self.assertGreater(np.std(poses,axis=0).sum(),400,key)

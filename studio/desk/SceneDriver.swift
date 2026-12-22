@@ -190,11 +190,61 @@ struct SpellOrder {
         }
         let segment = pending.removeLast()
         recent.append(segment % families)
-        if recent.count > 3 { recent.removeFirst() }
+        if recent.count > families { recent.removeFirst() }
         return segment
     }
 
     private func makeCycle<R: RandomNumberGenerator>(fromB: Bool, using random: inout R) -> [Int] {
+        var sequence = candidate(using: &random)
+        var best = repetitionPenalty(sequence)
+        for _ in 1..<18 {
+            if best == 0 { break }
+            let other = candidate(using: &random)
+            let score = repetitionPenalty(other)
+            if score < best {
+                sequence = other
+                best = score
+            }
+        }
+        return sequence.enumerated().map { index, family in
+            family + (index.isMultiple(of: 2) == fromB ? families : 0)
+        }
+    }
+
+    private func repetitionPenalty(_ sequence: [Int]) -> Int {
+        // Neutral, one-handed, or wide stance, in authored spell order.
+        let gestures = [0, 1, 2, 1, 2, 1, 2]
+        let similarPenalty = [0, 43, 7, 2]
+        let line = recent + sequence
+        var pairs: UInt64 = 0
+        var firstRound: UInt64 = 0
+        var score = 0
+        for i in line.indices.dropFirst() {
+            let x = line[i], y = line[i - 1]
+            let pair = UInt64(1) << (min(x, y) * families + max(x, y))
+            let position = i - recent.count
+            if position >= 0 {
+                if pairs & pair != 0 { score += position.isMultiple(of: families) ? 12 : 3 }
+                if position >= families && firstRound & pair != 0 { score += 16 }
+                if (1..<families).contains(position) { firstRound |= pair }
+                if i >= 2, gestures[x] != 0, gestures[x] == gestures[y], gestures[x] == gestures[line[i - 2]] {
+                    score += 27
+                }
+                for gap in 1...min(i, 3) {
+                    let neighbor = line[i - gap]
+                    // Space out the two lightning casts and the two rituals.
+                    switch (min(x, neighbor), max(x, neighbor)) {
+                    case (2, 5), (0, 3): score += similarPenalty[gap]
+                    default: break
+                    }
+                }
+            }
+            pairs |= pair
+        }
+        return score
+    }
+
+    private func candidate<R: RandomNumberGenerator>(using random: inout R) -> [Int] {
         var candidates = Array(0..<families)
         var first = [Int]()
         for _ in 0..<families {
@@ -223,9 +273,7 @@ struct SpellOrder {
             second.swapAt(families - 1, families - 3)
         }
 
-        return (first + second).enumerated().map { index, family in
-            family + (index.isMultiple(of: 2) == fromB ? families : 0)
-        }
+        return first + second
     }
 }
 

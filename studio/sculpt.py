@@ -146,7 +146,7 @@ def lamp(name,pos,power,col,size,aim=None):
  ob=bpy.data.objects.new(name,l);scene.collection.objects.link(ob);ob.location=pos
  if aim:ob.rotation_euler=(V(aim)-V(pos)).to_track_quat('-Z','Y').to_euler()
  return ob
-def head(g,neck=None):
+def head(g,neck=None,*,cowl=None):
  global section
  section='Mask • understructure'
  # A dark under-mask lets the eye sockets and separate jaw float clear of the face plates.
@@ -193,6 +193,7 @@ def head(g,neck=None):
  import atelier
  if not awakened:atelier.eyes(g)
  section='Cowl'
+ if cowl is not None:g=cowl
  rings=[]
  anchor=g.inverted()@neck if neck is not None else I
  for j,(a,b,y,c) in enumerate([(.705,.799,-.437,-.292),(.731,.822,-.478,-.279),(.751,.856,-.413,-.269),(.787,.987,-.285,-.221),(.803,1.012,-.153,-.193),(.805,1.045,.055,-.185),(.785,1.019,.238,-.177),(.732,.951,.419,-.202),(.621,.829,.571,-.178),(.451,.617,.7,-.174),(.194,.266,.789,-.151),(.004,.01,.82,0)]):

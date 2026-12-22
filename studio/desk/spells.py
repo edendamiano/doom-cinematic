@@ -6,7 +6,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from math import sin, cos, pi
+from math import sin, cos, pi, exp
 
 STUDIO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(STUDIO))
@@ -17,99 +17,144 @@ from pacing import SPELLS
 FRAMES = 40
 # Each hand key is (lateral reach, forward reach, height, outward angle,
 # forward pitch, supination, finger closure). Coordinates are chest-local.
-LOW   = (1.91, 1.12, 4.09, 24, 96, 118, .55)
-READY = (1.25, 1.64, 4.84,-24, 42,  70, .21)
+# Closed off-hand, elbow squared-out and weight on the back foot.
+# The extended hand gives an order. Keep the other fist on the belt, sternum
+# or flank until it has a reason to move.
+FLANK = (1.74, .54,3.66, 16,136,41, .96)
+HIP   = (1.26,1.00,3.93,-25,119,38, .94)
+GUARD = ( .72,1.22,4.30,-56, 83,40, .97)
+MAIL  = ( .49,1.30,5.09,-64, 47,55, .99)
+GRIP  = (1.52,1.32,5.44,  8, 36,45, .98)
+LOCK  = (2.27,1.11,4.28, 48, 75,38, .92)
+CHARGE= (1.74,1.10,6.13, 17,  6,48, .83)
+REIGN = (2.69,1.08,5.06, 63, 28,73, .15)
+HOLD  = (2.10,1.79,5.44, 20, 13,11, .09)
+PRESS = (1.85,1.69,4.35, 16, 88, 5, .13)
+DRIVE = (1.56,2.15,5.25, 24, 72,13, .08)
+LIFT  = (2.32,1.15,6.21, 39,  8,47, .15)
+SUMMIT= (1.59, .89,6.77, 10,  3,48, .18)
+CROWN = (2.24,1.33,5.11, 51, 60,157,.23)
+CLASP = (1.44,1.28,4.38, 21, 74,133,.54)
+READ  = (1.23,1.54,4.62,-38, 48,76, .27)
+SLASH = (2.67,1.13,4.52, 64, 69, 7, .22)
+TRAP  = ( .84,1.61,5.08,-49, 36,26, .21)
 GUARDS = (
-    ((1.68,1.44,5.00, 10,42, 53,.22), (1.67,1.27,4.17,17,83,113,.49), (-11, 2, 1.6)),
-    ((1.39,1.38,4.27,-14,74,123,.48), (1.93,1.41,4.97,35,36, 64,.17), ( -5,-2,-1.6)),
+    ((1.95,1.16,4.48,28,84,36,.57), (1.24,1.09,4.14,-39,99,55,.86), (-12, 1, 1.8)),
+    ((1.50,.95,3.91,-14,119,42,.93), (1.84,1.23,4.76,24,60,53,.52), ( 3,-2,-1.8)),
 )
 VELOCITY = (
-    ((-2, .6, 1.5,-49,-41, 77,-.4),(-1, 1, 2.8,-58,-53, -8, .3),(-18,-6, 4)),
-    (( 1,  1, 2.3, 48,-44,-78,-.4),(-2,.8,-1.6,-53, 52, 65, .4),( 22, 5,-3)),
+    ((-.8,.5,-1,-19,23,-34,.45),(-.7,1,1.8,-11,-35,10,-.1),(-17,-4,5)),
+    ((-.5,.3,.6,-12,-21,13,.15),(-.4,-.5,-1.7,-16,27,11,.52),(-14,6,-4)),
 )
-# Poses shared across tracks. The active and counterbalancing arms have
-# different keys, accents and phase offsets, including through the FX peak.
-CUP   = (1.52,1.60,4.18, 13,69,165,.14)
-TUCK  = ( .80,1.39,4.51,-42,68,110,.64)
-PULL  = ( .64,1.58,5.08,-61,37, 74,.38)
-OPEN  = (2.54,1.21,5.00, 55,24, 14,.04)
-FAN   = (2.37,1.01,5.69, 46,10, 18,.11)
-HIGH  = (1.65,1.33,5.97,  7, 6,115,.05)
-REACH = (2.48,1.03,4.25, 52,65, 97,.12)
-CLOSE = (1.56,1.26,5.40,  7,33,118,.87)
-THRUST= (1.74,2.08,5.28, 32,65, 32,.01)
-ARC   = (2.04,1.56,5.38, 38,23, 68,.03)
-TRACE = (1.07,1.76,5.29,-38,14,119,.12)
-DOWN  = (1.33,1.62,4.28, -8,93, 81,.12)
-BIND  = ( .87,1.65,4.31,-57,52,157,.08)
-TURN  = (2.26,1.19,4.75, 45,53,155,.09)
-# Duration (ms), key times, hand lag, left & right tracks, torso (yaw,
-# pitch, bank). The second performance of each spell tells a different beat.
+# Settle into a readable silhouette before release. The shoulder leads.
+# Hand lag is in fractions of the shot. The torso keys are yaw, pitch, bank.
 TRACKS = {
-    # Catch the book, sign the leaf, pull the script away.
-    'grimoire': (3120,(.19,.39,.60,.81), .036,
-        (LOW,CUP,BIND,TURN), (TUCK,TRACE,ARC,READY),
-        ((-16,3,3),(-4,7,-1),(6,3,-3),(-8,1,1))),
-    # Wind up, point, recoil through the shoulder.
-    'edict': (2460,(.20,.34,.54,.76), -.048,
-        (PULL,READY,REACH,LOW), (CUP,HIGH,THRUST,ARC),
-        ((-19,-2,4),(-14,-4,1),(7,7,-4),(2,1,-2))),
-    # Catch the blade between both hands, direct the discharge outwards.
-    'tempest': (2740,(.18,.42,.56,.74), .026,
-        (BIND,READY,TRACE,FAN), (READY,HIGH,ARC,REACH),
-        ((-11,3,-2),(1,-5,-4),(-5,-2,0),(-21,7,4))),
-    # Weigh the crown in the palm, inspect it, then tip it away.
-    'relic': (2890,(.21,.42,.66,.82), .040,
-        (ARC,TUCK,TRACE,CUP), (LOW,CUP,(1.78,1.58,5.27,19,51,165,.08),TURN),
-        ((-18,3,4),(-6,6,1),(7,1,-3),(1,-3,-2))),
-    # Raise the sun with an expanding spiral, press down with the other arm.
-    'eclipse': (3260,(.21,.40,.61,.79), -.035,
-        (READY,OPEN,REACH,PULL), (BIND,TURN,FAN,HIGH),
-        ((-16,4,2),(-1,-1,-2),(4,-6,-4),(-9,-3,-1))),
-    # Bring lightning down to the bracer and snap it back up.
-    'bolt': (2380,(.18,.35,.55,.77), -.033,
-        (TUCK,PULL,LOW,TURN), (ARC,HIGH,READY,THRUST),
-        ((-21,-2,2),(-10,-6,-4),(6,6,-1),(-3,3,2))),
-    # Unfold the two shields in a rising diagonal.
-    'aegis': (2800,(.19,.40,.56,.77), .052,
-        (TUCK,FAN,OPEN,CUP), (READY,THRUST,OPEN,ARC),
-        ((-4,5,-1),(-18,-2,4),(-7,-4,1),(5,2,-3))),
-    # Draw a line across the opposing page, seal the book with both hands.
-    'grimoire2': (2820,(.18,.37,.57,.79), -.043,
-        (CUP,TURN,TRACE,BIND), (ARC,READY,TURN,DOWN),
-        ((1,-3,-2),(6,5,-4),(-14,6,3),(-17,3,1))),
-    # A sideways decree with a cross-body parry.
-    'edict2': (2690,(.16,.34,.58,.76), .034,
-        (LOW,FAN,PULL,CLOSE), (TRACE,READY,OPEN,DOWN),
-        ((-18,2,0),(-22,-3,4),(4,5,-3),(1,3,-2))),
-    # Wind the current around the left wrist, split the arc from high to low.
-    'tempest2': (2950,(.17,.36,.53,.75), -.021,
-        (TURN,HIGH,PULL,REACH), (TUCK,TURN,TRACE,FAN),
-        ((3,3,-2),(-18,-4,4),(-15,3,2),(5,-3,-4))),
-    # Extend the offering, then take it back to the heart.
-    'relic2': (2650,(.18,.40,.60,.79), -.036,
-        (PULL,OPEN,CLOSE,LOW), (BIND,TURN,(2.36,1.20,5.14,43,67,159,.02),BIND),
-        ((-20,4,3),(-9,-4,1),(4,1,-4),(-11,6,1))),
-    # Both arms lift the eclipse before the left cuts across the chest.
-    'eclipse2': (3070,(.17,.38,.59,.81), .028,
-        (REACH,FAN,HIGH,TUCK), (READY,HIGH,THRUST,TURN),
-        ((2,3,-2),(-9,-4,1),(-15,-6,4),(3,6,-2))),
-    # A low, outward sweep rather than an overhead strike.
-    'bolt2': (2510,(.19,.38,.58,.80), .041,
-        (BIND,REACH,ARC,PULL), (CLOSE,TRACE,FAN,REACH),
-        ((-11,3,-2),(3,2,-4),(-5,-3,1),(-21,5,4))),
-    # Brace the right shield first and drive the left past it.
-    'aegis2': (2970,(.18,.40,.61,.80), -.053,
-        (TURN,READY,THRUST,OPEN), (TUCK,FAN,REACH,PULL),
-        ((-18,2,3),(5,-3,-4),(-16,6,2),(-20,0,4))),
+    # Open the book with a sweep of the right forearm. Read, then silence it.
+    'grimoire': (3360,(.18,.38,.58,.79), .018,
+        (HIP,GUARD,MAIL,GUARD), (MAIL,TRAP,HOLD,PRESS),
+        ((-21,3,4),(-11,8,2),(11,3,-4),(6,6,-2))),
+    # A tightly wound fist becomes a single irrevocable command.
+    'edict': (2860,(.18,.36,.52,.74), -.012,
+        (GUARD,HIP,LOCK,FLANK), (GRIP,CHARGE,DRIVE,(2.07,1.85,5.17,47,64,14,.04)),
+        ((-24,0,5),(-29,-6,6),(14,9,-6),(11,5,-4))),
+    # Catch high, brace at the sternum, cleave down across the field.
+    'tempest': (3100,(.19,.40,.54,.73), .022,
+        (GUARD,MAIL,TRAP,REIGN), (GRIP,SUMMIT,LIFT,SLASH),
+        ((-16,1,2),(-26,-7,6),(-15,-5,5),(18,10,-5))),
+    # The crown rises slowly, with the left fist held at the hip.
+    'relic': (3260,(.20,.43,.65,.83), .026,
+        (HIP,FLANK,LOCK,HIP), (GUARD,CLASP,CROWN,(2.35,1.04,5.75,48,50,139,.35)),
+        ((-22,3,4),(-7,0,1),(14,-5,-6),(7,-4,-4))),
+    # Eclipse at arm's length. Close the fist around it.
+    'eclipse': (3490,(.18,.38,.62,.77), -.027,
+        (SLASH,LOCK,FLANK,HIP), (CLASP,REIGN,LIFT,CHARGE),
+        ((-11,-2,1),(11,-3,-3),(24,-8,-6),(9,-4,-3))),
+    # Ground the charge, then drive it forward.
+    'bolt': (2820,(.19,.33,.57,.73), -.005,
+        (HIP,FLANK,GUARD,LOCK), (CHARGE,SUMMIT,MAIL,DRIVE),
+        ((-26,-5,4),(-29,-8,7),(-10,1,2),(17,9,-5))),
+    # Force the walls apart. Spread wide, elbows level with the shoulders.
+    'aegis': (3200,(.22,.40,.62,.80), .022,
+        (MAIL,HOLD,REIGN,SLASH), (GUARD,DRIVE,REIGN,HOLD),
+        ((-21,6,3),(-8,1,1),(0,-7,-1),(9,-3,-5))),
+    # Pin the folio with the left gauntlet, draw the seal into the chest.
+    'grimoire2': (3140,(.22,.41,.63,.79), -.009,
+        (GRIP,HOLD,PRESS,TRAP), (HIP,CLASP,READ,MAIL),
+        ((12,1,-4),(22,6,-6),(5,7,-2),(-17,2,4))),
+    # A lateral sentence, passing from left to right in one cut.
+    'edict2': (3030,(.16,.37,.58,.77), .027,
+        (FLANK,MAIL,GUARD,HIP), (TRAP,DRIVE,REIGN,SLASH),
+        ((-21,3,4),(-12,7,2),(21,1,-7),(12,4,-5))),
+    # Arrest the blade with the left fist before splitting the sky.
+    'tempest2': (3270,(.18,.37,.55,.72), -.017,
+        (GRIP,CHARGE,LIFT,PRESS), (HIP,LOCK,GUARD,SUMMIT),
+        ((19,-2,-4),(24,-4,-6),(7,-7,-4),(-25,-6,6))),
+    # Present the crown. Crush it in the palm.
+    'relic2': (3170,(.22,.44,.61,.80), -.013,
+        (GUARD,MAIL,GRIP,LOCK), (CLASP,CROWN,(2.5,1.12,5.31,57,57,145,.31),GRIP),
+        ((-11,5,1),(16,0,-4),(22,-5,-6),(-19,6,2))),
+    # Raise the sky with both gauntlets. Hammer it down.
+    'eclipse2': (3420,(.22,.43,.61,.79), .024,
+        (LOCK,REIGN,LIFT,PRESS), (PRESS,REIGN,LIFT,LOCK),
+        ((16,4,-5),(4,-5,-1),(-4,-9,1),(-16,10,5))),
+    # Pull the bolt through the bracer and hurl it to the flank.
+    'bolt2': (2890,(.17,.38,.59,.73), .015,
+        (FLANK,HIP,MAIL,GUARD), (SLASH,TRAP,CHARGE,REIGN),
+        ((12,6,-5),(-15,3,3),(-25,-6,6),(19,4,-6))),
+    # Raise a wall on one side, then crush through with the other shoulder.
+    'aegis2': (3050,(.18,.41,.58,.76), -.023,
+        (GUARD,TRAP,DRIVE,REIGN), (GRIP,HOLD,LOCK,FLANK),
+        ((-18,-2,4),(21,4,-5),(-22,10,6),(-26,3,7))),
+}
+# The gaze leads the gesture. Tilt up under the arch of the hood, then lock
+# onto the target on impact. All tracks return to the same pair of guards.
+GAZE = {
+    'grimoire': ((-9,10),(-5,18),(11,11),(8,3)),
+    'edict': ((18,-6),(22,-11),(4,5),(3,3)),
+    'tempest': ((12,-6),(29,-15),(22,-11),(-13,8)),
+    'relic': ((6,10),(11,13),(24,1),(18,-6)),
+    'eclipse': ((11,-5),(20,-11),(29,-14),(10,-2)),
+    'bolt': ((24,-8),(21,-16),(-8,10),(3,1)),
+    'aegis': ((-14,8),(-7,1),(0,-10),(4,-3)),
+    'grimoire2': ((-8,11),(-12,16),(-10,8),(-20,3)),
+    'edict2': ((-12,0),(7,-4),(28,-6),(14,2)),
+    'tempest2': ((-15,-3),(-28,-12),(-19,-14),(19,-13)),
+    'relic2': ((9,9),(23,1),(24,-3),(5,11)),
+    'eclipse2': ((18,0),(9,-10),(0,-17),(-9,11)),
+    'bolt2': ((14,8),(-9,4),(19,-13),(26,0)),
+    'aegis2': ((17,0),(11,2),(-17,4),(-21,-7)),
 }
 assert tuple(TRACKS) == SPELLS + tuple(k+'2' for k in SPELLS)
 
 
+# The decisive movement happens between different key pairs per shot.
+# Linger on the wind-up, accelerate through contact, absorb the recoil.
+# Each clip retains its full duration without duplicating a held pose.
+ACCENTS = {
+    'grimoire': (.48,.15), 'grimoire2': (.51,.17),
+    'edict': (.433,.28), 'edict2': (.473,.25),
+    'tempest': (.633,.28), 'tempest2': (.636,.27),
+    'relic': (.531,.13), 'relic2': (.714,.24),
+    'eclipse': (.495,.18), 'eclipse2': (.695,.30),
+    'bolt': (.645,.28), 'bolt2': (.659,.27),
+    'aegis': (.303,.21), 'aegis2': (.494,.26),
+}
+
+
 def working():
     for key, (ms, *_) in TRACKS.items():
-        for i in range(FRAMES):
-            yield f'{key}-{i:02}', round((i+1)*ms/FRAMES) - round(i*ms/FRAMES)
+        hit, force = ACCENTS[key]
+        def weight(u):
+            def peak(center, width):
+                return exp(-((u-center)/width)**2)
+            return 1+force*(.63*peak(hit-.136,.081)-peak(hit,.073)+.36*peak(hit+.127,.069))
+        weights = [weight((i+.5)/FRAMES) for i in range(FRAMES)]
+        step = ms/sum(weights)
+        cursor = 0.
+        for i, w in enumerate(weights):
+            next_time = cursor + step*w
+            yield f'{key}-{i:02}', round(next_time) - round(cursor)
+            cursor = next_time
 
 
 def spline(u, times, keys, vin, vout):
@@ -144,8 +189,29 @@ class Performance:
     def torso(self, s, t, power, beat):
         mantle(s,t,power,beat)
         yaw,pitch,bank = self.sample(2)
-        return (s.T(0,0,4.9) @ s.Z(yaw) @ s.X(pitch) @ s.Y(bank)
-                @ s.T(0,0,-4.9+.042*beat))
+        # Keep the waist pinned. Torque the shoulder line and let the neck
+        # counter-rotate, with a smaller response in the weight of the hood.
+        chest = (s.T(0,0,3.94) @ s.Z(yaw) @ s.X(pitch) @ s.Y(bank)
+                 @ s.T(0,0,-3.94+.045*beat))
+        a,b = self.start, 1-self.start
+        looks = ((-7,2), (7,1))
+        times = (0., *(u-.068 for u in TRACKS[self.key][1]), 1.)
+        turn,nod = spline(self.u,times,(looks[a],*GAZE[self.key],looks[b]),(-9,2),(-9,2))
+        neck = s.T(.012*bank,-.14-.009*pitch,6.82-.009*pitch+.025*beat)
+        visor = neck @ s.Z(turn) @ s.X(nod) @ s.Y(.39*bank)
+        hood = neck @ s.Z(.62*turn) @ s.X(.46*nod) @ s.Y(.36*bank) @ s.M.Scale(1.096,4)
+        # The deep hood has an opaque lining across the entire host mask.
+        # Cover the full region in the same render. Never crossfade two faces.
+        s.section = 'Hood lining'
+        # The shoulder return flares behind the moving rim. Its silhouette
+        # encloses both extremes of the host's gaze, including the temple folds.
+        s.loft(s.T(0,.52,6.82),s.fold,
+               [(-1.38,1.42,.34),(-.65,1.26,.42),(-.33,1.26,.47),
+                (-.11,1.17,.49),(.20,1.045,.45),(.48,.975,.38),
+                (.70,.822,.31),(.87,.637,.24),(.975,.39,.15),
+                (1.028,.194,.074),(1.042,.055,.038)],64)
+        s.head(visor,chest@s.T(0,-.12,6.78),cowl=hood)
+        return chest
 
     def hand(self, s, side):
         x,y,z,tilt,pitch,turn,curl = self.sample(int(side>0))
@@ -157,7 +223,7 @@ class Performance:
             reach.length = 2.08 + d/(1.+d/.2)
         rot = s.Y(tilt*side) @ s.X(pitch) @ s.Z(turn*side)
         kind = self.key.rstrip('2')
-        style = ('point' if kind=='edict' else 'two' if kind in ('bolt','grimoire') else 'cast')
+        style = ('point' if kind=='edict' else 'two' if kind=='bolt' else 'cast')
         if side < 0: style = 'cast'
         weight = min(1., self.u*5, (1-self.u)*5)
         return shoulder+reach, rot, style, (weight, max(0.,min(1.,curl)))
@@ -222,7 +288,7 @@ def render(directory, jobs):
 
 
 def frame_for(plate):
-    """Join at the native cowl and belt, never at a moving elbow or wrist."""
+    """Join only at the belt, leaving the animated helmet and arms intact."""
     from PIL import Image
     import numpy as np
     from radiance import expose
@@ -234,11 +300,8 @@ def frame_for(plate):
         u = np.clip(t, 0., 1.)
         return u*u*(3.-2.*u)
     a = np.asarray(frame.getchannel('A'), dtype=float)
-    # Preserve the native mask and hood. Leave the tops of both clasps intact.
+    # One continuous upper costume through the neck. The host owns the belt and feet.
     dx = abs(x-192)
-    neckline = 120 - 10*ramp((dx-18)/11) - 4*ramp((dx-33)/12)
-    hood = 54 - 23*ramp((80-y)/48) - 31*ramp((38-y)/21)
-    cowl = np.maximum(ramp((dx-hood)/8), ramp((y-neckline+6)/6))
     # The hands and their counterposes share the same sampled radiance pass.
     # At centre, keep the belt/legs of the host; the flanks open into pleats.
     inner = 1-ramp((dx-24-38*ramp((y-219)/70))/10)
@@ -253,7 +316,7 @@ def frame_for(plate):
     # Give the host exclusive ownership of boot materials while letting
     # a narrow arc of light travel in front of them.
     trim *= 1 - .32*ramp((y-280)/12)*(1-ramp((dx-63)/6))
-    a *= cowl * trim
+    a *= trim
     frame.putalpha(Image.fromarray(np.rint(a).astype('uint8')))
     return frame
 
@@ -270,8 +333,8 @@ def compile_pass(directory, output):
         data = stream.getvalue()
         with Image.open(io.BytesIO(data)) as decoded:
             a = np.asarray(decoded.getchannel('A'))
-            if a[45:103,162:222].any():
-                raise ValueError(f'{name}: overlaps native mask')
+            if a[51:103,163:221].min()<255:
+                raise ValueError(f'{name}: unsealed visor')
             if a[155:245,98:134].min()<255 or a[145:222,238:300].min()<255:
                 raise ValueError(f'{name}: unsealed sleeve')
         buffer.extend(struct.pack('<II', ms, len(data)))
