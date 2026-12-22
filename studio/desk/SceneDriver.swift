@@ -155,6 +155,47 @@ struct SpellStrip {
     }
 }
 
+/// AppKit can still be routing mouseDown to the document behind a visible
+/// pet while the client updates its input region. Match the actual receiver,
+/// not just a process, screen coordinate, or the frontmost *visual* layer.
+struct NativeHitGate {
+    private var acceptedSince: TimeInterval?
+    private var wasNear = false
+    private var outsideSince: TimeInterval?
+    private(set) var canInteract = false
+
+    mutating func reset() { self = Self() }
+
+    // Reserve the approach to the pet. Once its own window has the mouse,
+    // leave the existing hover animation time to finish, then continue work.
+    mutating func permitsCasting(frame: CGRect, point: CGPoint, window: Int,
+                                 receiver: () -> Int, now: TimeInterval) -> Bool {
+        let inside = frame.contains(point)
+        canInteract = inside && window > 0 && receiver() == window
+        if canInteract {
+            if acceptedSince == nil { acceptedSince = now }
+        } else {
+            acceptedSince = nil
+        }
+        let margin = min(12, max(5, frame.width * 0.055))
+        if frame.insetBy(dx: -margin, dy: -margin).contains(point) {
+            outsideSince = nil
+            wasNear = true
+            if inside { return canInteract && now - (acceptedSince ?? now) >= 0.14 }
+            // Don't suspend an entire task for a cursor parked beside the pet.
+            if approachSince == nil { approachSince = now }
+            return now - (approachSince ?? now) >= 0.18
+        }
+        approachSince = nil
+        guard wasNear else { return true }
+        if outsideSince == nil { outsideSince = now }
+        guard now - (outsideSince ?? now) >= 0.12 else { return false }
+        wasNear = false
+        return true
+    }
+    private var approachSince: TimeInterval?
+}
+
 // Option is sampled only over the visible pet, never as a keyboard event.
 struct CaptureDwell {
     private var since: Double?
@@ -179,6 +220,7 @@ struct CaptureDwell {
     var sizeChanged: (() -> Void)?
     var dismissTouches: (() -> Void)?
     private var dwell=CaptureDwell()
+    private var hits = NativeHitGate()
     private final class PassThrough: NSPanel {
         override var canBecomeKey: Bool { false }
         override var canBecomeMain: Bool { false }
@@ -216,6 +258,7 @@ struct CaptureDwell {
                 self.dismissTouches?()
                 self.dwell = CaptureDwell()
                 self.input = HoverGate()
+                self.hits.reset()
                 self.target = nil
                 self.probeTime = 0
                 self.playback.pointer(inside: false, pressed: false, at: self.now)
@@ -228,6 +271,7 @@ struct CaptureDwell {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.suspended=sleep
+                    self.hits.reset()
                     self.dwell=CaptureDwell()
                     self.clear()
                     self.probeTime=0
@@ -320,6 +364,7 @@ struct CaptureDwell {
         // Drop the old panel before any new frame is drawn, including while muted.
         if let prior = target, !prior.matchesCurrentSize {
             clear()
+            hits.reset()
             sizeChanged?()
             target = nil
             dwell = CaptureDwell()
@@ -331,11 +376,15 @@ struct CaptureDwell {
         }
         guard t>=mutedUntil, busy?()==false else {
             clearWork()
+            hits.reset()
             dwell.interrupt(released: !(target?.appKitFrame.contains(NSEvent.mouseLocation) == true && NSEvent.modifierFlags.contains(.option)))
             return
         }
         nextInput=t+(phase.active ? 0.0:0.11)
-        if t>=probeTime {
+        // Reacquire a moved or rebuilt host immediately on approach. A
+        // stale window id must never count as a valid hit on another view.
+        let approaching = target?.appKitFrame.insetBy(dx: -12, dy: -12).contains(mouse) == true
+        if t>=probeTime || approaching {
             let current=find()
             if current != target {
                 if target != nil { dismissTouches?() }
@@ -350,6 +399,7 @@ struct CaptureDwell {
                     playback.hover(false, at: t)
                     if current != nil { playback.reserve(.running, at: t) }
                 }
+                hits.reset()
                 dwell=CaptureDwell();clear();target=current;input=HoverGate()
             }
             probeTime=t+(current==nil ? 1.25 : (phase.active ? 0.19:0.56))
@@ -358,12 +408,23 @@ struct CaptureDwell {
         let frame=target.appKitFrame
         let inside = frame.contains(mouse)
         playback.pointer(inside: inside, pressed: buttons & 1 != 0, at: t)
-        let part=inside ? target.response(at:CGPoint(x:mouse.x,y:target.frame.minY+frame.maxY-mouse.y)) : nil
+        let canCast = hits.permitsCasting(frame: frame, point: mouse, window: Int(target.window),
+            receiver: { NSWindow.windowNumber(at: mouse, belowWindowWithWindowNumber: 0) }, now: t)
+        if !canCast { clearWork() }
+        if inside && !hits.canInteract {
+            response.hide()
+            // Wait for a real native hit. Do not consume an Option hold or
+            // show a fake hover cue on the window underneath.
+            dwell.interrupt(released: !NSEvent.modifierFlags.contains(.option))
+            _ = input.sample(nil, now: t)
+            nextInput = t
+            return
+        }
+        let part=hits.canInteract ? target.response(at:CGPoint(x:mouse.x,y:target.frame.minY+frame.maxY-mouse.y)) : nil
         let held = part != nil && buttons == 0 &&
             NSEvent.modifierFlags.intersection([.command,.control,.shift,.option]) == .option
         let beginHold = held && dwell.ready
-        if dwell.sample(held,now:t), PetTarget.lookup(Int(target.window)) == target,
-           NSWindow.windowNumber(at:mouse,belowWindowWithWindowNumber:0) == Int(target.window) {
+        if dwell.sample(held,now:t) {
             block(0.65)
             requestCapture?(target)
             return
@@ -380,7 +441,7 @@ struct CaptureDwell {
             clear()
             if buttons == 0 {response.show(cue,at:frame,pointer:mouse)}
         }
-        guard let elapsed = playback.elapsed(at: t),
+        guard canCast, let elapsed = playback.elapsed(at: t),
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             clearWork()
             return
@@ -417,7 +478,10 @@ struct CaptureDwell {
         layer.contents=image
         layer.contentsGravity = .resize
         CATransaction.commit()
-        if lastIndex<0 {panel.orderFrontRegardless()}
+        if lastIndex<0 {
+            panel.ignoresMouseEvents = true
+            panel.orderFrontRegardless()
+        }
         lastIndex=index
     }
 }

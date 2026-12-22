@@ -36,7 +36,42 @@ import SQLite3
     precondition(abs((work.elapsed(at: 195.7) ?? -1) - 0.1) < 0.000001)
  }
 
+ static func hitRouting() {
+    for width in 80...224 {
+        let frame=CGRect(x:-140,y:200,width:CGFloat(width),height:ceil(CGFloat(width)*13/12))
+        let point=CGPoint(x:frame.midX,y:frame.midY)
+        var hits=NativeHitGate()
+        func allow(_ x:CGFloat,_ receiver:Int,_ now:Double)->Bool {
+            hits.permitsCasting(frame:frame,point:CGPoint(x:x,y:point.y),window:12,
+                receiver:{precondition(frame.contains(CGPoint(x:x,y:point.y)));return receiver},now:now)
+        }
+        precondition(allow(frame.minX-30,0,1))
+        precondition(!allow(frame.minX-3,0,2))
+        precondition(allow(frame.minX-3,0,2.3) && !hits.canInteract)
+        // A covering document, or a different window of the same app.
+        for i in 1...60 {
+            precondition(!allow(point.x,11,3+Double(i)*0.1) && !hits.canInteract)
+        }
+        precondition(!allow(point.x,12,10) && hits.canInteract)
+        precondition(allow(point.x,12,10.2) && hits.canInteract)
+        precondition(!allow(point.x,0,11) && !hits.canInteract)
+        precondition(!allow(point.x,12,11.05) && hits.canInteract)
+        hits.reset()
+        precondition(!allow(point.x,12,20) && hits.canInteract)
+        precondition(!allow(frame.maxX+20,0,21))
+        precondition(allow(frame.maxX+20,0,21.15) && !hits.canInteract)
+    }
+    var hold=CaptureDwell()
+    precondition(!hold.sample(true,now:1))
+    hold.interrupt(released:false)
+    precondition(!hold.sample(true,now:1.6))
+    precondition(hold.sample(true,now:2.15))
+    hold.interrupt(released:false)
+    precondition(!hold.sample(true,now:4))
+ }
+
  static func main() throws {
+    hitRouting()
     playbackTiming()
     var dwell=CaptureDwell()
     precondition(!dwell.sample(true,now:0))
@@ -122,6 +157,6 @@ import SQLite3
     sql("UPDATE thread_turns SET status='inProgress', completed_at=NULL WHERE turn_id='c'")
     sql("INSERT INTO thread_turns VALUES ('two','f','f','interrupted',100003,100003)")
     precondition(!WorkPhase.read(path,now:100004).active)
-    print("PASS · parallel work, native motion timing, stationary hover, drag release, resizing, 201 synchronized layers, and distinct turns")
+    print("PASS · native mouse routing, parallel work, native motion timing, stationary hover, drag release, resizing, 201 synchronized layers, and distinct turns")
  }
 }
