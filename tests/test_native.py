@@ -36,22 +36,51 @@ class NativePetTests(unittest.TestCase):
  def test_timing(self):
   from studio import pacing
   ticks=verify.timeline(self.files[verify.FILES[1]])
-  self.assertEqual(ticks,[ms for _,ms in pacing.resting()])
-  names=[n.split('-')[0] for n,_ in pacing.resting()]
-  starts=[k for i,k in enumerate(names) if k!='breath' and k!=names[i-1]]
-  self.assertEqual(starts,list(pacing.SPELLS))
-  self.assertGreaterEqual(sum(ticks),150000)
-  layout=pacing.layout()
-  self.assertEqual(len({layout[(4,c)] for c in range(4)}),1)
-  self.assertEqual(layout[(4,0)],'greet-12')
-  self.assertEqual(layout[(0,0)],layout[(0,6)])
-  self.assertTrue(all(layout[(8,c)].startswith('throne-') for c in range(4)))
- def test_quiet_work(self):
+  self.assertEqual(ticks,[ms for _,ms,_ in pacing.programme()])
+  self.assertEqual(sum(ticks),sum(t for _,t in pacing.working()))
+  self.assertEqual(len(ticks),547)
+  self.assertEqual(sum(ticks),20160)
+ def test_exclusive_scenes(self):
   from studio import pacing
-  cells=pacing.layout()
-  self.assertTrue(all(cells[7,c].startswith('relic-') for c in range(4)))
-  self.assertEqual(pacing.SPELLS[1],'legion')
-  self.assertEqual(pacing.SPELLS.count('ascend'),1)
+  casts=pacing.working()
+  order=list(dict.fromkeys(n.split('-')[0] for n,t in casts))
+  self.assertEqual(order,['grimoire','edict','tempest','relic','eclipse','bolt','aegis'])
+  self.assertTrue(all(70<=t<=150 for _,t in casts))
+  layout=pacing.layout()
+  self.assertEqual(layout[0,6],'breath-00')
+  allowed={0:{'breath'},3:{'greet'},4:{'giftstorm','giftbook','giftsun','giftcrown'},
+           5:{'shade'},6:{'legion'},7:set(order),8:{'throne'}}
+  for row,keys in allowed.items():
+   samples={layout[row,c] for c in range(4)}
+   self.assertEqual(len(samples),1)
+   samples.update(n for n,_,r in list(pacing.programme())[1:] if r==row)
+   self.assertEqual({n.split('-')[0] for n in samples},keys)
+ def test_scene_clock(self):
+  from studio import pacing
+  web=self.files[verify.FILES[1]]
+  frames=list(pacing.programme())
+  self.assertEqual([verify.triple(b,3)*2 for tag,b in verify.blocks(web,12) if tag==b'ANMF'],
+                   [208*r for _,_,r in frames])
+  poses=[]
+  for i,(name,t,row) in enumerate(frames):
+   if not i or row==7:poses.append((name,t))
+   else:poses[-1]=(poses[-1][0],poses[-1][1]+t)
+  self.assertEqual(poses,pacing.working())
+ def test_eight_way_flight(self):
+  from studio import pacing
+  try:from PIL import Image
+  except ImportError:self.skipTest('Pillow enables full pixel inspection')
+  self.assertEqual(pacing.DIR,(11,13,1,15,12,16,2,14))
+  art=set()
+  with Image.open(io.BytesIO(self.files[verify.FILES[1]])) as atlas:
+   for row in pacing.DIR:
+    for col in range(4):
+     frame=atlas.crop((192*col,208*row,192*(col+1),208*(row+1)))
+     x,y,r,b=frame.getchannel('A').getbbox()
+     self.assertGreaterEqual(min(x,y,192-r,208-b),2)
+     self.assertGreater(b-y,150)
+     art.add(frame.tobytes())
+  self.assertEqual(len(art),32)
  def test_bounds(self):
   web=bytearray(self.files[verify.FILES[1]])
   base=web.index(b'ANMF')

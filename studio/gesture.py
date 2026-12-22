@@ -13,7 +13,9 @@ from relic import G,B,A,gem,diadem,ramp,smooth
 from relicfx import gate,wave,wings
 from shades import spirit,shield
 from ascendant import omen
-steps={'breath':16,'greet':12,'edict':46,'relic':36,'bolt':44,'aegis':46,'legion':56,'shade':44,'ascend':58,'throne':24,'land':24}
+RITUALS={'grimoire':G,'tempest':(.09,.53,1),'eclipse':(1,.41,.074)}
+steps={'grimoire':48,'tempest':48,'eclipse':48,'breath':16,'greet':12,'edict':46,'relic':36,'bolt':44,'aegis':46,'legion':56,'shade':44,'ascend':58,'throne':24,'land':24}
+steps.update({'gift'+k:3 for k in ('book','crown','storm','sun')})
 def blend(a,b,v):return a+(b-a)*v
 def ease(x,a,b,c,d):return ramp(a,b,x)*(1-ramp(c,d,x))
 def qmix(a,b,t):return a.to_quaternion().slerp(b.to_quaternion(),t).to_matrix().to_4x4()
@@ -99,19 +101,27 @@ def seated(u):
  sorcery.audience(t,ramp(.2,.86,weight),p)
  omen(2,t)
 def create(name,u):
+ gift=name[4:] if name.startswith('gift') else None
+ strength=u
+ if gift:name,u='greet',1.
  if name=='land':
   from landing import settle
   settle(u);return
  if name=='throne':seated(u);return
  t=u*tau
+ ritual=None
+ if name in RITUALS:
+  from importlib import import_module
+  ritual=import_module(name)
  rest=name in ('breath','greet')
  v=0 if rest else ease(u,0,.39,.63,1)
  power=0 if rest else ease(u,.176,.419,.599,.86)
  if name=='legion':v=ease(u,0,.429,.635,1);power=ease(u,.095,.367,.706,.91)
+ if name=='eclipse':v=ease(u,0,.35,.74,1);power=ease(u,.11,.36,.69,.93)
  if name=='greet':v=smooth(u)
  shift=ease(u,.246,.388,.636,.808) if name=='ascend' else 0
  ivory=shift>.58
- rgb=G
+ rgb=color(G,RITUALS[name],power) if ritual else G
  if name=='bolt':rgb=color(G,B,ease(u,.076,.276,.473,.649))
  if name=='shade':rgb=color(G,(1,.024,.006),power)
  if name=='ascend':rgb=color(G,A,shift)
@@ -122,7 +132,17 @@ def create(name,u):
  lean=twist=roll=rise=duck=0
  flare=.091;drift=.066+.079*beat;wind=.174+.036*beat
  yaw=-13;face=5+3*beat;chin=4+1.51*beat
- if name=='greet':
+ if name=='grimoire':
+  yaw+=7*v;face+=3*v+6*beat;chin+=10*v;lean=4*v
+  wind+=.48*power;flare+=.21*v;drift+=.19*beat
+ elif name=='eclipse':
+  yaw+=13*v;face+=9*v;chin-=14*v;lean=-4*power;rise=.16*power
+  wind+=.91*power;flare+=.46*power;drift-=.15*beat
+ elif name=='tempest':
+  cut=ease(u,.44,.61,.71,.91)
+  yaw+=13*v;face+=13*v-24*cut;chin-=8*v-10*cut;lean=-3*v+9*cut
+  twist=4*v-9*cut;wind+=.81*power;flare+=.36*power;drift-=.38*cut
+ elif name=='greet':
   face+=8*v;chin-=6*v;roll=-2*v;twist=1*v
  elif name=='relic':
   face+=26*v;chin+=7*v+1.7*beat;twist=3*v
@@ -173,6 +193,7 @@ def create(name,u):
    base=base.lerp(V((j*.774,-1.318,4.143)),fold)
    h0=qmix(h0,X(102)@Z(-87*j),fold)
    target=V((j*2.632,-.811,5.682+.102*beat));h=Y(56*j)@X(21);style='open';k=ease(u,.179,.457,.556,.843)
+  if ritual:target,h,style=ritual.pose(j,u,v,power,t)
   w=base.lerp(target,k);w.z+=.055*beat
   H=qmix(h0,h,k)
   s.arm(chest,j,w,H,style if k>.36 else grip)
@@ -181,6 +202,10 @@ def create(name,u):
  a=pt(hands[1],(0,-.307,.297))
  flame=.661+.063*beat
  if name not in ('breath','greet','relic'):flame*=max(.0,1-v*1.391)
+ if gift:
+  import offerings
+  offerings.draw(gift,hands[1],strength)
+  return
  if flame>.052:
   s.plasma_flame(a,flame,t,rgb)
   if name!='relic' or power<.1:gem(T(*(a+V((0,.072,.288))))@Y(-19+4*beat),.192*flame/.66,s.plasma,s.gold)
@@ -189,6 +214,8 @@ def create(name,u):
   if name=='greet' and v>.06:
    s.halo(a+V((0,-.21,.245)),.509+.06*v,G,.182*v)
   return
+ if ritual:
+  ritual.draw(u,v,power,t,hands);return
  sorcery.add(name,u,t,v,power,hands,rgb)
  if name=='relic' and power>.038:
   p=a+V((.073,.066,.296+.343*power))
@@ -265,7 +292,7 @@ def create(name,u):
    if e>.04:
     for k in [-1,1]:s.flare(V((k*.816,-1.47,4.307)),1.226*e,A,e,.73)
     s.halo((0,-1.33,4.835),2.801*e,A,.63*e)
-KEYS={'breath-00','greet-12','relic-18','bolt-18','bolt-25','legion-28','aegis-23','shade-22','ascend-29','throne-24','move01-01','move10-02'}
+KEYS={'grimoire-24','tempest-23','eclipse-24','breath-00','greet-12','relic-18','bolt-18','bolt-25','legion-28','aegis-23','shade-22','ascend-29','throne-24','move01-01','move10-02'}
 directions=[1,2,9,10,11,12,13,14,15,16]
 def render(kind,i,scale,samples,out):
  dest=out/f'{kind}-{i:02}.png'
@@ -294,5 +321,5 @@ if __name__=='__main__':
     for c in range(8 if r in (9,10) else 4):render(f'move{r:02}',c,int(scale),int(samples),out)
    continue
   key,_,tail=word.partition(':')
-  ids=range(steps[key]+(key in ['greet','throne'])) if not tail else map(int,tail.split(','))
+  ids=range(steps[key]+(key in ['greet','throne'] or key.startswith('gift'))) if not tail else map(int,tail.split(','))
   for i in ids:render(key,i,int(scale),int(samples),out)

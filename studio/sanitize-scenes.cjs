@@ -23,4 +23,4 @@ for(const file of fs.readdirSync(target).filter(n=>n.endsWith(".blend"))){
  console.log(file,'home fields cleared',c);
  files++
 }
-if(files!==12)throw new Error('Expected 12 models, got '+files)
+if(files!==15)throw new Error('Expected 15 models, got '+files)

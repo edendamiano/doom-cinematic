@@ -4,16 +4,14 @@ from pathlib import Path
 from PIL import Image
 from atlas import native
 from viewer import page,export
-from pacing import gallery
-src=Path('beauty')
+from pacing import gallery, working
+from radiance import finish
+src=Path('lit')
 out=Path(os.getenv('DOOM_OUTPUT','release'))
-scenes={'breath-00':'Doom','greet-12':'Look','relic-18':'Diadem','bolt-18':'Lightning','bolt-25':'Absorption','legion-28':'Sentinels','aegis-23':'Aegis','shade-22':'Wraith','ascend-29':'Ascension','throne-24':'Throne','move01-01':'Stride','move10-02':'Gaze'}
-sources='sculpt.py detail.py atelier.py full.py produce.py package.py theater.html player.js viewer.py pacing.py atlas.py gesture.py landing.py sorcery.py ascendant.py relic.py relicfx.py shades.py cinema.py second_act.py courtroom.py storm.cpp expose.py score.py master.py requirements.txt STUDIO.md verify.py NOTICE.md LICENSE audit_scenes.py sanitize-scenes.cjs'.split()
+scenes={'grimoire-24':'Grimoire','tempest-23':'Tempest','eclipse-24':'Eclipse','breath-00':'Doom','greet-12':'Look','relic-18':'Diadem','bolt-18':'Lightning','bolt-25':'Absorption','legion-28':'Sentinels','aegis-23':'Aegis','shade-22':'Wraith','ascend-29':'Ascension','throne-24':'Throne','move01-01':'Flight','move10-02':'Gaze'}
+sources='radiance.py compass.py tempest.py eclipse.py grimoire.py sculpt.py detail.py atelier.py full.py produce.py package.py theater.html player.js offerings.py play.css play.js spellfx.js desk/icon.py desk/Doom.icns desk/status.sh desk/Info.plist desk/main.swift desk/SceneDriver.swift desk/Spells.bin desk/spells.py desk/WorkspacePresence.swift desk/FollowService.swift desk/SessionGate.swift desk/ClientFollower.swift desk/studio.doomcinematic.follow.plist desk/ClickSequence.swift desk/MagicRipple.swift desk/RuneArt.swift desk/PetTarget.swift desk/PetGestures.swift desk/README.md desk/build.sh viewer.py pacing.py atlas.py gesture.py landing.py sorcery.py ascendant.py relic.py relicfx.py shades.py cinema.py second_act.py courtroom.py storm.cpp expose.py score.py master.py requirements.txt STUDIO.md verify.py NOTICE.md LICENSE audit_scenes.py sanitize-scenes.cjs'.split()
 def movie_gif():
- tracks=gallery()
- sequence=[('breath-00',950)]
- for k in ('relic','edict','bolt','aegis','legion','shade','throne'):
-  sequence.extend(tracks[k]);sequence.append(('breath-00',640))
+ sequence=working()
  ims=[];times=[]
  for n,d in sequence:
   with Image.open(src/(n+'.png')) as im:
@@ -24,15 +22,16 @@ def movie_gif():
    times.append(round(d/10)*10)
  ims[0].save(out/'Doom.gif',save_all=True,append_images=ims[1:],duration=times,disposal=1,loop=0,optimize=False)
 def studio():
- subprocess.run(['node','sanitize-scenes.cjs',str(src),'portable'],check=True)
+ subprocess.run(['node','sanitize-scenes.cjs','beauty','portable'],check=True)
  with zipfile.ZipFile(out/'Doom-Studio.zip','w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
   for file in sources:z.write(file)
   for stem,title in scenes.items():z.write(Path('portable')/(stem+'.blend'),title+'.blend')
  with zipfile.ZipFile(out/'Doom-Studio.zip') as z:
-  assert z.testzip() is None and len(z.namelist())==len(sources)+12
+  assert z.testzip() is None and len(z.namelist())==len(sources)+len(scenes)
 def run():
  out.mkdir(exist_ok=True,parents=True)
  if '--scenes' in sys.argv:studio();return
+ finish('beauty',src)
  expected={n for v in gallery().values() for n,_ in v}
  for n in sorted(expected):
   with Image.open(src/(n+'.png')) as im:

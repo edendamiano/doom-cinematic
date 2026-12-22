@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
 const fs=require('node:fs'), md=b=>require('node:crypto').createHash('sha256').update(b).digest('hex');
 (async()=>{
  const file=process.argv[2],id=process.argv[3]||'run';
- const b=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--disable-background-networking','--no-first-run']});
+ const b=await chromium.launch({channel:process.env.PLAYWRIGHT_BROWSERS_PATH?undefined:'chrome',headless:true,args:['--mute-audio','--disable-background-networking','--no-first-run']});
  const page=await b.newPage({offline:true,viewport:{width:1100,height:838}});
  const log=(...a)=>console.log(...a),f=()=>page.getAttribute('#doom','data-frame',{timeout:2000}),btn=k=>page.locator('[data-id="'+k+'"]'),mode=()=>page.textContent('output');
  const wait=t=>page.waitForTimeout(t);
@@ -35,7 +35,7 @@ const fs=require('node:fs'), md=b=>require('node:crypto').createHash('sha256').u
  await btn('throne').click();
  await wait(240);assert.equal(await mode(),'白袍加冕');
  await off();
- for(const k of ['legion','relic','aegis','edict','bolt','shade','ascend','throne','gaze','move']){
+ for(const k of ['grimoire','tempest','eclipse','legion','relic','aegis','edict','bolt','shade','ascend','throne','gaze','move']){
   await btn(k).click();await wait(125);log('action',k,await mode(),await f());
   if(k==='legion'){await wait(2160);await page.screenshot({path:id+'-legion.png'})}
  }
@@ -55,11 +55,15 @@ const fs=require('node:fs'), md=b=>require('node:crypto').createHash('sha256').u
   const before=await f();
   if(!before.startsWith('4-'))break;
   const pic=await page.screenshot({clip});const after=await f();
-  if(after.startsWith('4-')){hashes.add(md(pic));frames.add(before);fs.writeFileSync(id+'-over'+i+'.png',pic)}
+  if(after.startsWith('4-')){
+   // The ornament animates on the embedded WebP clock. The host must not
+   // shift the sampling origin or restart that clock as its column changes.
+   assert.equal(await page.locator('#doom').evaluate(e=>e.style.backgroundPosition),'0px -832px');
+   hashes.add(md(pic));frames.add(before);fs.writeFileSync(id+'-over'+i+'.png',pic)}
   await wait(103)
  }
  const hist=await page.evaluate(()=>window.transitions.map(([s,t])=>[s,Math.round(t-window.transitions[0][1])]));
- log('native hover',Array.from(frames),hashes.size,hist);assert.equal(hashes.size,1);assert.ok(new Set(hist.filter(([s])=>s.startsWith('4-')).map(q=>q[0])).size>=3);
+ log('native hover',Array.from(frames),hashes.size,hist);assert.ok(hashes.size>=1 && hashes.size<=6);assert.ok(new Set(hist.filter(([s])=>s.startsWith('4-')).map(q=>q[0])).size>=3);
  await wait(1120);assert.match(await f(),/^0-/);
  await page.screenshot({path:id+'-native.png'});
  for(let j=0;j<7;j++){await move(x-180,y);await move(x,y)}
@@ -75,7 +79,7 @@ const fs=require('node:fs'), md=b=>require('node:crypto').createHash('sha256').u
  await page.locator('#chapters button').last().click();await wait(360);assert.ok(await page.locator('video').evaluate(v=>v.currentTime>16));
  await page.keyboard.press('Escape');await wait(100);assert.ok(await page.locator('video').evaluate(v=>v.paused));log('film ok');
  for(const [w,h] of [[390,844],[320,685],[768,980],[1440,900]]){
-  await page.setViewportSize({width:w,height:h});let size=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.scrollHeight]);log('viewport',w,h,size);assert.ok(size[0]<=w);
+  await page.setViewportSize({width:w,height:h});let size=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.scrollHeight]);log('viewport',w,h,size);assert.ok(size[0]<=w);assert.ok(size[1]<=h);
   if(w===390)await page.screenshot({path:id+'-mobile.png'})
  }
  await page.emulateMedia({reducedMotion:'reduce'});await page.reload({timeout:20000});await page.waitForSelector('#doom[data-frame]');let start=await f();await wait(650);assert.equal(await f(),start);

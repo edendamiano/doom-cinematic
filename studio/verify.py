@@ -24,15 +24,15 @@ def timeline(buf):
  require(next(it,None)==(b'ANIM',bytes(6)),'Expected a looping animation')
  times=[]
  for tag,b in it:
-  require(tag==b'ANMF' and len(b)>24 and b[:6]==bytes(6) and b[15]==2,'Unexpected blend, offset or disposal')
+  require(tag==b'ANMF' and len(b)>24 and triple(b,0)==0 and (triple(b,3)==0 or (times and triple(b,3) in (312,416,520,624,728,832))) and b[15]==2,'Unexpected blend, offset or disposal')
   rect=(triple(b,6)+1,triple(b,9)+1)
-  require(rect==((768,208) if times else (1536,3536)),'Update outside idle strip')
+  require(rect==((768,208) if times else (1536,3536)),'Update outside scene strip')
   duration=triple(b,12)
-  require(60<=duration<=6000,'Extreme interval')
+  require(20<=duration<=240,'Extreme interval')
   ids=[k for k,v in blocks(b,16)]
   require(ids in ([b'VP8L'],[b'ALPH',b'VP8 ']),'Missing color/alpha')
   times.append(duration)
- require(200<=len(times)<=640 and 120000<=sum(times)<=240000,'Missing idle programme')
+ require(200<=len(times)<=720 and 17000<=sum(times)<=26000,'Missing scene programme')
  return times
 def unpack(file):
  with zipfile.ZipFile(file) as z:
@@ -65,21 +65,26 @@ def atlas_check(data):
     if row in (9,10):gaze.add(a.crop((50,0,142,56)).tobytes())
     if (row,col)==(0,0):idle=a.convert('RGBa').tobytes()
     if (row,col)==(0,6):require(idle==a.convert('RGBa').tobytes(),'Neutral mismatch')
-   need=8 if row in (9,10) else 1 if row in (0,4) else 3 if row in (3,5,6,7,8) else 4
+   need=8 if row in (9,10) else 1 if row in (0,3,4,5,6,7,8) else 4
    require(len(poses)==need,'Unexpected pose count at row '+str(row))
   require(count==77 and len(gaze)==16,'Gesture count')
-  hover=tile(4,0).convert('RGBa').tobytes()
+  offsets=[triple(b,3) for tag,b in blocks(data[FILES[1]],12) if tag==b'ANMF']
   times=timeline(data[FILES[1]])
   require(len(times)==img.n_frames,'Decode count')
+  scenes={r:set() for r in (0,3,4,5,6,7,8)}
   for i,ms in enumerate(times):
    img.seek(i);img.load()
    require(img.info['duration']==ms,'Timing divergence')
-   a=tile(0,0)
-   require(alpha(a) is not None,'Empty idle')
-   for c in range(1,4):
-    require(a.getchannel('A').tobytes()==tile(0,c).getchannel('A').tobytes(),'Desynchronized idle')
-   require(tile(4,i%4).convert('RGBa').tobytes()==hover,'Hover restarted')
- print('Atlas OK · 77 occupied, 59 transparent, 16 gaze directions, 8 movement cycles. Hover stable.')
+   for row in ([offsets[i]//104] if i else scenes):
+    a=tile(row,0)
+    require(alpha(a) is not None,'Empty scene')
+    require(all(a.getchannel('A').tobytes()==tile(row,c).getchannel('A').tobytes() for c in range(1,4)),'Unsynchronized row')
+    scenes[row].add(a.convert('RGBa').tobytes())
+  require(len(scenes[7])>=190,'Work timeline too short')
+  for r,poses in scenes.items():
+   require(len(poses)>=5,'Frozen row '+str(r))
+   require(not any(poses & other for k,other in scenes.items() if k!=r),'Scene collision')
+ print('Atlas OK · separate scenes', {r:len(s) for r,s in scenes.items()})
 
 def install(data,home):
  root=Path(home).expanduser().absolute()/'pets'

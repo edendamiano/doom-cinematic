@@ -2,7 +2,7 @@
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>DOOM · Cinematic</title>
 <style>
-:root{color-scheme:dark;--ivory:#efe9d5;--oat:#c4af82;--dim:#a6b3a9;--ink:#070c0e;--edge:#a0926c38;--w:min(548px,92vw,max(280px,calc((100svh - 264px)*.923077)))}
+:root{color-scheme:dark;--ivory:#efe9d5;--oat:#c4af82;--dim:#a6b3a9;--ink:#070c0e;--edge:#a0926c38;--w:min(548px,92vw,max(280px,calc((100svh - 321px)*.923077)))}
 *{box-sizing:border-box}body{margin:0;color:var(--ivory);background:var(--ink);font:14px/1.42 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}button{border:0;background:transparent;color:var(--dim);font:inherit;cursor:pointer;white-space:nowrap;min-height:34px;padding:7px 12px;transition:background-color .2s,color .2s}
 button:focus-visible{outline:2px solid var(--oat);outline-offset:3px}button:hover{color:var(--ivory)}button[aria-pressed=true]{color:#f3daa0}
 main{min-height:100svh;margin:auto;max-width:1240px;padding:0 clamp(20px,4vw,58px);display:flex;flex-direction:column}
@@ -20,7 +20,7 @@ header,footer,.belt{justify-content:space-between}header{padding:23px 0 17px;bor
 #stage.native #doom{width:192px}#stage.native #doom canvas{display:none}#stage.native #orbit{width:237px}
 .belt{padding:10px 0 16px;gap:14px}.title{gap:15px}.title output{font-size:17px;letter-spacing:.1em}.title small{font-size:11px;color:var(--oat);letter-spacing:.15em;font-variant-numeric:tabular-nums}
 .controls{gap:6px}#pause{min-width:74px}
-nav{border-top:1px solid var(--edge);display:grid;grid-template-columns:repeat(12,minmax(0,1fr));padding:12px 0;gap:4px}
+nav{border-top:1px solid var(--edge);display:grid;grid-template-columns:repeat(15,minmax(0,1fr));padding:12px 0;gap:4px}
 nav button{padding:11px 2px;position:relative;font-size:14px;letter-spacing:.06em}nav button[aria-pressed=true]{background:linear-gradient(to bottom,#ebc57113,transparent)}
 nav button[aria-pressed=true]:before{content:"";position:absolute;height:1px;background:#d6b16b;top:-13px;left:0;right:0}
 footer{color:#8a9990;font-size:12px;gap:10px;padding:0 0 20px}#key{color:#c3b18c}
@@ -58,7 +58,7 @@ main[data-native] nav{grid-template-columns:repeat(9,minmax(0,1fr))}
 nav button{letter-spacing:.03em}
 .title small{min-width:4.7em}
 #counter{font-family:ui-monospace,monospace}
-#stage.native #orbit{top:50%}
+#stage.native #orbit{top:50%;transform:translate3d(-50%,-50%,0);will-change:transform}
 #stage[data-hold] #orbit{border-color:#eed59e8c;box-shadow:inset 0 0 35px #ffd57511}
 @media(max-width:960px) and (min-width:761px){nav button{font-size:12px}}
 @media(max-width:760px){main[data-native] nav{grid-template-columns:repeat(3,1fr)}}
@@ -67,13 +67,39 @@ nav button{letter-spacing:.03em}
 #stage[data-hold] #orbit:after{content:'';position:absolute;inset:-4px;border-radius:50%;border:2px solid #ffdb8c;clip-path:inset(100% 0 0);animation:press .76s linear forwards}
 @keyframes press{to{clip-path:inset(0)}}
 @media(prefers-reduced-motion:reduce){#stage[data-hold] #orbit:after{animation:none}}
+#stage[data-tint=storm]{--tone:45 54 111}
+#stage[data-tint=sun]{--tone:107 56 22}
+#ink{stroke:#a7ffe0;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;fill:none;filter:drop-shadow(0 0 6px #26eda9)}
+#rune{pointer-events:none;position:absolute;width:100%;height:100%;inset:0;overflow:visible;opacity:0;transition:opacity .3s}
+#signal{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:#061411ea;color:#fce9c3;padding:8px 20px;border:1px solid #dbc08b61;border-radius:30px;pointer-events:none;white-space:nowrap}
+#rites{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:center;align-items:center;color:#c1cdc5;font-size:13px;border-top:1px solid var(--edge);padding:14px 0}
+#rites b{font-weight:400;color:#e8c888;padding-right:6px}
+main[data-native] #rites{display:none}
+main:not([data-native]) nav button:is([data-id=grimoire],[data-id=tempest],[data-id=eclipse]){color:#e5ce9d}
+@media(min-width:761px) and (max-width:1110px){
+ main:not([data-native]) nav{grid-template-columns:repeat(8,minmax(0,1fr));padding:5px 0}
+ nav button{padding-block:7px}
+ nav button[aria-pressed=true]:before{top:0}
+}
+@media(max-width:760px){
+ :root{--w:min(86vw,max(224px,calc((100svh - 414px)*.923077)))}
+ #rites{font-size:12px;gap:5px 14px;padding:10px 0}
+ #rites b{padding-right:3px}
+ nav button{padding-block:6px}
+ main:not([data-native]) footer{justify-content:center}
+}
+@media(prefers-reduced-motion:reduce){#rune{transition:none}}
+PLAY_CSS
 </style>
 <main>
 <header><div class="wordmark"><h1>DOOM</h1><small>CINEMATIC</small></div><div class="tools"><button type="button" id="cinema" aria-haspopup="dialog">短片</button><button id="auto" type="button" aria-pressed="true">连播</button><button type="button" id="slow" aria-pressed="false">慢放</button><button type="button" id="zoom" aria-pressed="false">原生尺寸</button></div></header>
-<div id="stage"><div id="orbit" aria-hidden="true"></div><div id="doom" role="img" aria-label="Doom"><canvas width="576" height="624" aria-hidden="true"></canvas></div></div>
+<div id="stage"><div id="orbit" aria-hidden="true"></div><div id="doom" role="img" aria-label="Doom"><canvas width="576" height="624" aria-hidden="true"></canvas><canvas id="fx" width="576" height="624" aria-hidden="true"></canvas></div>
+
+<svg id="rune" aria-hidden="true"><polyline id="ink"/></svg><div id="signal" role="status" hidden></div></div>
 <div class="belt"><div class="title"><small id="counter"></small><output></output></div><div class="controls" aria-label="播放"><button id="back" type="button">上一帧</button><button id="pause" type="button">暂停</button><button id="next" type="button">下一帧</button></div></div>
 <nav aria-label="动作"></nav>
-<footer><span id="hint">轻点换法术 · 长按加冕 · 拖动移动</span><span id="key">空格播放或暂停　← → 逐帧</span></footer>
+<aside id="rites" aria-label="从角色身上起手，快速划动或画圈"><button><b>↑</b>雷刃</button><button><b>↓</b>魔典</button><button><b>←</b>护盾</button><button><b>→</b>哨兵</button><button><b>○</b>蚀日</button></aside>
+<footer><span id="hint">轻点切换 · 长按加冕 · 在角色上快划或画圈施法</span><span id="key">空格播放或暂停　← → 逐帧</span></footer>
 </main>
 <dialog id="screen" aria-labelledby="movie-title">
 <div class="filmhead"><h2 id="movie-title">碎冠</h2><span>CROWNFALL</span><button id="exit" type="button" aria-label="关闭短片">×</button></div>

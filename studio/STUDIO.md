@@ -15,15 +15,17 @@ python package.py --pet-only
 python verify.py release/Doom.zip --atlas
 ```
 
-For a quick study run `python produce.py study 2 12 breath:0 legion:28 ascend:19 throne:24`. The renderer skips completed PNGs. When changing the geometry, move the affected renders and matching Blender scenes out of the output directory before the next run. The full build uses `beauty/`. The 12 editable Blender files in the scene bundle are posed stills, with self-contained geometry, materials, lights and cameras. The procedural animation lives in the scripts.
+For a quick study run `python produce.py study 2 12 breath:0 legion:28 ascend:19 throne:24`. The renderer skips completed PNGs. The packaging step processes the raw renders in `beauty/` into a cached glow pass in `lit/`. When changing the geometry, move the affected renders and matching Blender scenes out of the output directory before the next run. The full build uses `beauty/`. The 15 editable Blender files in the scene bundle are posed stills, with self-contained geometry, materials, lights and cameras. The procedural animation lives in the scripts.
+
+Run `python gesture.py study-flight 2 12 move01:0,1,2,3` to render the four frames of rightward flight into a separate directory.
 
 ## Timing and layout
 
-- The fixed v3 layout has 77 occupied cells, including eight movement headings, 16 gaze headings and the neutral pose in column 6 of row 0. Indices start at zero.
-- The first frame is a complete atlas. Later frames replace only the top left 768 × 208 strip. The four visible idle columns share a single time sample so switching columns cannot restart the choreography. Idle has seven separated performances over about 155 seconds. Other cells remain available throughout playback.
-- The native hover row holds one green pose throughout the repeated client sequence. Its four rendered cells are deliberately identical. The other reaction rows oscillate around a held gesture. The client owns pointer dispatch, repeat counts, pause rules and the return to idle.
-- A reader that decodes only the first WebP frame can still use the native event rows. It will show the resting green pose between events. For deterministic playback of full actions, use the gallery.
-- The gallery decodes a sliding window of poses, skips no frames on slow decode, and suspends its stage clock while the film dialog is open. The native-size view draws the same WebP bytes as the install package. The controls simulate the v3 timing table.
+- The fixed v3 layout has 77 occupied cells. Flight uses four poses per direction in rows 1, 2 and 11–16. Rows 9 and 10 contain the 16 gaze headings. The neutral pose is in column 6 of row 0. Indices start at zero.
+- The client selects a flight cycle based on the drag direction. The character banks in that direction, the foot sigil rotates and light from the palms trails behind. Both gallery scales use the same four poses for each direction.
+- The first frame contains a complete v3 atlas. Rows 0, 3, 4, 5, 6, 7 and 8 animate independently. They contain quiet breathing, greeting, hover, failure, input, work and review respectively. Four synchronized columns per row prevent restarts on client ticks.
+- A 20.16-second WebP clock interleaves short updates with 201 work poses. Only the work row contains the seven-spell routine. The sentinels and throne never appear in that row.
+- The client can switch back to the idle row before the task ends. An optional Mac pass follows the latest root turn using read-only status metadata. It overlays only the upper-body motion and effects. To regenerate it from the lit poses run `python desk/spells.py` from the studio directory. See [runtime details](desk/README.md).
 
 ## Render the film and gallery
 
@@ -40,13 +42,22 @@ DOOM_WEB_MOVIE=web-film.mp4 DOOM_INDEX=index.html python package.py
 python audit_scenes.py
 ```
 
-To reuse a finished movie, skip the film render and supply an existing MP4 as `DOOM_WEB_MOVIE`. The standalone HTML embeds this movie. The optional index expects a sibling `release/Doom.mp4`. Set `DOOM_OUTPUT` to redirect the package directory. The scene packer removes Blender’s saved file-browser home field, checks for machine-specific paths and compresses the scenes. The audit opens all twelve without executing embedded scripts.
+To reuse a finished movie, skip the film render and supply an existing MP4 as `DOOM_WEB_MOVIE`. The standalone HTML embeds this movie. The optional index expects a sibling `release/Doom.mp4`. The exporter writes two pose packs and the native atlas script in that same release directory. Set `DOOM_OUTPUT` to redirect the package directory. The scene packer removes Blender’s saved file-browser home field, checks for machine-specific paths and compresses the scenes. The audit opens all fifteen without executing embedded scripts.
+
+## Optional macOS gestures for the official pet
+
+The optional Swift app in [desk](desk/README.md) follows the official pet window. It filters left mouse events by the receiving window and calibrated body geometry. Each cue uses a brief, non-activating, click-through Core Animation panel. Four tap regions, sustained hover, a stationary hold and landing respond with different effects. Dragging uses the native flight poses, with the optional landing ring on release inside the pet region. A double-click opens the Clock timer. A triple-click invokes interactive area selection through the system utility after the effect clears. The app never reads the captured image.
+
+When enabled, Service Management launches the per-user DoomSession observer. It watches app lifecycle events without polling or listening to input. Only DoomActions observes gestures, and it exits with the last client process. Reopening the helper pauses the current client session. A temporary marker records only the host process ID and launch time to distinguish a pause from an unexpected exit. Run `bash tests/macos.sh` in the source repository for local checks. Add `--integration` in a macOS GUI session to exercise the lifecycle with two disposable apps.
 
 ## Source map
 
 - `sculpt.py`, `detail.py` and `atelier.py` build the articulated figure, etched mask, brocade, lighting and regalia.
+- `offerings.py` renders the four miniature palm objects.
+- `play.js`, `play.css` and `spellfx.js` handle free casting, tap zones and procedural spell effects.
 - `gesture.py`, `sorcery.py` and `landing.py` animate poses, magic, garment materials and the coronation.
 - `relic.py`, `relicfx.py`, `shades.py` and `ascendant.py` model artifacts, lightning, sentinels, wraiths and the crown.
+- `grimoire.py`, `tempest.py` and `eclipse.py` model the turning pages, lightning blade and black sun. `compass.py` sets the eight flight headings and builds the levitation sigil, palm trails and gaze light. `radiance.py` scatters the light from emissive surfaces before downsampling.
 - `pacing.py` defines the motion curves and cell map. `atlas.py` encodes synchronized idle updates. `verify.py` checks the container and optionally decodes every frame.
 - `theater.html`, `player.js` and `viewer.py` form the offline gallery. `package.py` builds the archives, animated preview and viewer.
 - `cinema.py`, `second_act.py`, `courtroom.py`, `storm.cpp`, `expose.py`, `score.py` and `master.py` generate the independent short.

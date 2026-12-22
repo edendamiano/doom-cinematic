@@ -1,0 +1,4 @@
+#rites button{line-height:1;font-size:inherit;padding:4px 7px;min-height:27px;color:inherit;border-radius:20px}
+#rites button:hover{background:#31564a;color:#fff}
+#rites{gap:3px 10px;padding:9px 0}
+@media(max-width:760px){#rites{gap:1px 5px;padding:6px 0}#rites button{padding:5px 3px}}

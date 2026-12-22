@@ -1352,7 +1352,7 @@ def pose(row,c,phase=None):
  t=c*pi/2 if phase is None else phase
  run=row in (1,2,11,12,13,14,15,16)
  white=row==4 and c in (1,2)
- cast=row==7 or (row==6 and c>0) or white or (row==3 and c in (1,2))
+ cast=run or row==7 or (row==6 and c>0) or white or (row==3 and c in (1,2))
  materials(white or (row==8 and c>0),cast or (row==8 and c>0))
  green=(.0002,.792,.092);blue=(.015,.37,1);sun=(1,.526,.064);red=(1,.056,.005)
  rgb=sun if white or (row==8 and c>0) else blue if row==3 else red if row==5 else green
@@ -1382,17 +1382,37 @@ def pose(row,c,phase=None):
   face=43*sin(a);chin=3-21*cos(a)
   twist=6*sin(a);t=0;lean=-2*cos(a);wind=.11;drift=.03*sin(a)
  elif run:
-  yaw={1:84,2:-84,11:180,12:0,13:135,14:-135,15:45,16:-45}[row]
-  t+=.29
-  stride=sin(t)
-  lean=10;chin=-3;twist=-8.7*stride
-  face=-twist;wind=1.48+.147*sin(t*2);flare=.118;drift=.32*sin(t-.27)
-  bob=-.149+.044*cos(2*t)
-  for s in [-1,1]:
-   adv=s*stride;v=s*cos(t)
-   z=.036+.752*max(0,-v)**2+.188*(1-adv)*abs(stride)
-   feet[s]=(.405,-.95*adv+.114,z,-(1-adv)*10-20*max(0,-v))
-   arms[s]=((s*(1.19+.17*(1-adv)),1.023*adv-.665,4.198-.38*adv+.34*adv*adv),X(131+54*adv)@Z(s*-85),'fist')
+  # Hover on a fixed pair of boots. Pitch into the pull, turn the mask
+  # toward the heading and let the heavier cloth follow a quarter beat later.
+  from compass import HEADINGS
+  az=tau*HEADINGS.index(row)/8
+  dx,dz=sin(az),cos(az)
+  yaw=dx*(56+6*dz)-7*(1-abs(dx))
+  face=-.24*yaw;chin=3-18*dz;roll=-5*dx
+  lean=4+5*abs(dx)-4*dz
+  twist=-6*dx
+  lift=.73+.068*sin(t)
+  wind=1.68+.16*sin(t-.94)
+  drift=-.54*dx+.135*cos(t-.83)
+  flare=.34+.048*sin(t-.32)
+  for s in (-1,1):
+   # The raised knee stays on one side throughout a full orbit.
+   leading=s==(-1 if dx>0 else 1)
+   feet[s]=(.44,-.19 if leading else .41,.39 if leading else .13,19 if leading else 26)
+   reach=2.44+.10*cos(t)
+   arms[s]=((s*reach,-.82-.22*s*dx,4.15+.39*dz+.24*s*dx+.066*sin(t)),Y(s*(116-12*dz))@X(22),'cast')
+  if row in (1,2):
+   # Bank the entire pelvis around the flight axis. Keep the eyes level.
+   yaw=dx*66
+   chin=-39;face=-12*dx;roll=-4*dx
+   lean=6;twist=-4*dx
+   wind=.72+.16*sin(t-.94)
+   drift=.52*dx+.13*cos(t-.83)
+   flare=.13
+   for s in (-1,1):
+    near=s*dx<0
+    feet[s]=(.46,.32 if near else -.24,.12 if near else .61,34 if near else 25)
+    arms[s]=((s*(2.02 if near else 1.84),.45 if near else -1.63,3.59 if near else 4.79+.07*sin(t)),Y(s*132)@X(18),'cast')
  elif row==3:
   yaw=[1,6,9,4][c];face=[8,22,34,14][c];chin=[3,-1,-5,3][c];twist=[0,2,3,0][c]
   drift=-.153*c
@@ -1429,6 +1449,9 @@ def pose(row,c,phase=None):
    if c==3:arms[s]=((2.441,-1.799,5.941),Z(27)@Y(19)@X(7),'point') if s==1 else ((-1.613,-.716,3.517),X(157)@Z(89),'relax')
 
  base=T(0,0,lift)@Z(yaw)
+ if run:base=base@M.Scale(.906,4)
+ if row in (1,2):
+  base=T(.45*dx,0,.03)@base@T(0,0,3.82)@X(38+1.4*sin(t))@T(0,0,-3.82)
  lower=base@T(0,0,bob)
  chest=lower@T(0,0,3.82)@Z(twist)@X(lean)@T(0,0,-3.82+breath)
  cloakmesh(lower,t,wind,drift,flare,lean)
@@ -1445,6 +1468,8 @@ def pose(row,c,phase=None):
   gauntlets[s]=glove
   if row==3 and s==1:intercept(glove,c,t,rgb)
  if run:
+  from compass import slipstream
+  slipstream(row,c,gauntlets)
   section='Motion • falling embers'
   for j in range(8):
    a=j/7;v=pt(lower,((.41+.48*sin(3*j+t))*(-1)**j,1.604+.932*a,.763+.613*a+.167*sin(j+t)))
@@ -1471,6 +1496,9 @@ def pose(row,c,phase=None):
   halo((0,1.08,5.45),2.687,sun,.556)
   lamp('Ascension',(0,-.97,2.2),54,(1,.826,.42),1)
  if not run:story(row,c,t,gauntlets,chest,rgb)
+ if row in (9,10):
+  from compass import gaze
+  gaze(row,c,chest)
 def frame(row,c,res=2,samples=10,folder='frames',save=False):
  start=time.monotonic();random.seed(row*9+c);reset(res,samples);pose(row,c);bake()
  path=Path(folder).resolve();path.mkdir(exist_ok=True,parents=True)
